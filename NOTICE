@@ -1,0 +1,5 @@
+Nexora client components
+Copyright 2026 Nexora contributors
+
+Third-party dependencies are distributed under their respective licenses.
+Run cargo tree --locked --target all --prefix none --format "{p} {l}" to review them.

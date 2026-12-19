@@ -1,0 +1,100 @@
+package dev.maclo.messenger;
+
+import android.app.*;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.os.*;
+
+// This service never receives an account credential, peer name or message body.
+public final class InboxService extends Service {
+    private static final String STATUS = "inbox-status", MESSAGES = "messages";
+    private static final int SERVICE_ID = 73, MESSAGE_ID = 74;
+    static boolean running;
+    static void clearAlerts(Activity activity) {
+        activity.getSystemService(NotificationManager.class).cancel(MESSAGE_ID);
+    }
+    private final Handler timer = new Handler(Looper.getMainLooper());
+    private NotificationManager notices;
+    private PendingIntent open;
+    private ConnectivityManager connectivity;
+    private final ConnectivityManager.NetworkCallback changes = new ConnectivityManager.NetworkCallback() {
+        @Override public void onAvailable(Network network) { MainActivity.nativeReconnect(); }
+    };
+
+    private Notification.Builder notice(String channel) {
+        return new Notification.Builder(this, channel)
+            .setSmallIcon(R.drawable.launcher)
+            .setContentTitle("Nexora")
+            .setContentIntent(open)
+            .setVisibility(Notification.VISIBILITY_PRIVATE);
+    }
+
+    private final Runnable receive = new Runnable() {
+        @Override public void run() {
+            if (!MainActivity.nativeActive()) {
+                notices.cancel(MESSAGE_ID);
+                stopSelf();
+                return;
+            }
+            int count = MainActivity.nativeInbox();
+            if (count > 0 && !MainActivity.visible && notices.areNotificationsEnabled()) {
+                notices.notify(MESSAGE_ID, notice(MESSAGES)
+                    .setContentText(count == 1 ? "Новое сообщение" : "Новые сообщения")
+                    .setCategory(Notification.CATEGORY_MESSAGE)
+                    .setAutoCancel(true).build());
+            }
+            timer.postDelayed(this, 750);
+        }
+    };
+
+    @Override public void onCreate() {
+        super.onCreate();
+        notices = getSystemService(NotificationManager.class);
+        notices.createNotificationChannel(new NotificationChannel(STATUS,
+            "Фоновый приём", NotificationManager.IMPORTANCE_LOW));
+        notices.createNotificationChannel(new NotificationChannel(MESSAGES,
+            "Новые сообщения", NotificationManager.IMPORTANCE_HIGH));
+        open = PendingIntent.getActivity(this, 0,
+            new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop = PendingIntent.getService(this, 1,
+            new Intent(this, InboxService.class).setAction("logout"), PendingIntent.FLAG_IMMUTABLE);
+        Notification status = notice(STATUS).setContentText("Приём сообщений в фоне")
+            .setOngoing(true).setShowWhen(false)
+            .addAction(new Notification.Action.Builder(null, "Выйти из аккаунта", stop).build()).build();
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(SERVICE_ID, status, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
+        } else {
+            startForeground(SERVICE_ID, status);
+        }
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int id) {
+        if (!MainActivity.initialized()) {
+            stopSelf();
+        } else if (intent != null && "logout".equals(intent.getAction())) {
+            MainActivity.nativeLogout();
+        } else if (!running) {
+            running = true;
+            MainActivity.nativeBackground(true);
+            connectivity = getSystemService(ConnectivityManager.class);
+            connectivity.registerDefaultNetworkCallback(changes);
+            timer.post(receive);
+        }
+        return START_NOT_STICKY;
+    }
+
+    @Override public void onDestroy() {
+        timer.removeCallbacks(receive);
+        if (running) {
+            connectivity.unregisterNetworkCallback(changes);
+            MainActivity.nativeBackground(false);
+            running = false;
+        }
+        super.onDestroy();
+    }
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+}
