@@ -12,7 +12,10 @@ public final class InboxService extends Service {
     private static final String STATUS = "inbox-status", MESSAGES = "messages";
     private static final int SERVICE_ID = 73, MESSAGE_ID = 74;
     static boolean running;
+    private static int unread;
+    private static long mutedUntil;
     static void clearAlerts(Activity activity) {
+        unread=0;
         activity.getSystemService(NotificationManager.class).cancel(MESSAGE_ID);
     }
     private final Handler timer = new Handler(Looper.getMainLooper());
@@ -40,8 +43,12 @@ public final class InboxService extends Service {
             }
             int count = MainActivity.nativeInbox();
             if (count > 0 && !MainActivity.visible && notices.areNotificationsEnabled()) {
-                notices.notify(MESSAGE_ID, notice(MESSAGES)
-                    .setContentText(count == 1 ? "Новое сообщение" : "Новые сообщения")
+                unread=Math.min(999,unread+count);
+                PendingIntent mute=PendingIntent.getService(InboxService.this,2,new Intent(InboxService.this,InboxService.class).setAction("mute"),PendingIntent.FLAG_IMMUTABLE);
+                if(SystemClock.elapsedRealtime()>=mutedUntil) notices.notify(MESSAGE_ID, notice(MESSAGES)
+                    .setContentText(unread==1 ? "Новое сообщение" : "Новых сообщений · "+unread)
+                    .setNumber(unread).setOnlyAlertOnce(true)
+                    .addAction(new Notification.Action.Builder(null,"Тишина на час",mute).build())
                     .setCategory(Notification.CATEGORY_MESSAGE)
                     .setAutoCancel(true).build());
             }
@@ -74,6 +81,9 @@ public final class InboxService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         if (!MainActivity.initialized()) {
             stopSelf();
+        } else if(intent!=null && "mute".equals(intent.getAction())){
+            mutedUntil=SystemClock.elapsedRealtime()+3600000L;
+            notices.cancel(MESSAGE_ID);
         } else if (intent != null && "logout".equals(intent.getAction())) {
             MainActivity.nativeLogout();
         } else if (!running) {

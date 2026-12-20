@@ -65,19 +65,25 @@ function setToken(t){
   token=t;epoch++;
   if(!t)try{sessionStorage.removeItem('nexora.session')}catch{}
 }
+let accounts=[];
+const accountButtons=list=>list.map(([name,locked])=>`<button type="button" class="person" data-a="switch" data-key="${esc(name)}">${icon(locked?'lock':'user',18)}<span>${esc(name)}</span>${icon('chevron',16)}</button>`).join('');
+async function switchUser(login,pin=''){
+  const result=await request('switch',{login,pin});clear();activeMode=result.mode;offerNearby=!!result.share;return signed(result);
+}
 function welcome(){
   auth('welcome');
   const currentForm=$('form[data-op="welcome"]');
   let changed=false;
   currentForm.addEventListener('change',()=>{changed=true});
-  request('preference').then(({mode})=>{
+  request('preference').then(({mode,accounts:saved})=>{
+    accounts=saved||[];
     if(currentForm.isConnected&&[2,4].includes(mode)&&!changed){
       currentForm.querySelector('input[value="'+mode+'"]').checked=true;
     }
   }).catch(()=>{});
 }
 function routeOptions(selected){
-  const captions={2:'По умолчанию. Шлюз выбирает случайный доступный прокси.',4:'Шлюз соединяется с сервером через прокси и Tor. Доставка может быть медленнее.'};
+  const captions={2:'Шлюз Nexora передаёт зашифрованные сообщения ретранслятору.',4:'Шлюз соединяется с ретранслятором через Tor. Доставка может быть медленнее.'};
   return [2,4].map(i=>`<label class="choice">${icon(i===4?'shield':'route')}<span><b>${modes[i]}</b><small>${captions[i]}</small></span><input type="radio" name="mode" value="${i}" required ${selected===i?'checked':''}></label>`).join('');
 }
 function personalLabel(){
@@ -85,7 +91,7 @@ function personalLabel(){
 }
 function routeDetail(){
   if(data.proxy)return 'Личный прокси · '+personalLabel();
-  return data.mode===4?'Tor на шлюзе Nexora':'Случайный доступный прокси Nexora';
+  return data.mode===4?'Tor на шлюзе Nexora':'Защищённое соединение со шлюзом Nexora';
 }
 function routePreview(mode){
   const changing=mode!==data.mode;
@@ -112,7 +118,8 @@ function toast(message){
   noticeTimer=setTimeout(()=>el.hidden=true,4200);
 }
 function clear(){
-  phone.release();
+  cancelQuick();
+  liveId=livePhase="";phone.release();
   dropPreviews();
   setToken('');data=null;pending={};chosen=query=inChat=previous='';filter='all';drafts.clear();older=[];
   activeMode=0;offerNearby=true;termsAccepted=false;seq++;activity=false;closeModal();welcome();
@@ -121,7 +128,7 @@ async function request(op,fields={}){
   const old=epoch;
   let res;
   try{
-    res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Messenger':'web',...deviceHeader,...(termsAccepted?{'X-Messenger-Terms':'2026-12-18.6'}:{}),...(token?{Authorization:'Bearer '+token}:{})},
+    res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Messenger':'web',...deviceHeader,...(termsAccepted?{'X-Messenger-Terms':'2026-12-20.1'}:{}),...(token?{Authorization:'Bearer '+token}:{})},
       body:JSON.stringify({op,...fields}),cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(['media','download'].includes(op)?180000:['restore_history','open_id'].includes(op)?95000:18000)});
   }catch{throw Error('Нет связи с локальным сервером. Проверьте запуск Nexora Web.')}
   if(old!==epoch)throw Error('Сеанс изменён');
@@ -135,9 +142,9 @@ function auth(step,login=''){
   page=step;
   const register=step==='register';
   const consent=()=>{
-    let html='<div class="foot">'+link('terms','Оферта и политика конфиденциальности')+'</div>'+
-      '<label class="agree"><input type="checkbox" id="accept-terms" required><span>Принимаю оферту и политику. Текст сохраняется на устройствах и в сжатом зашифрованном виде на сервере.</span></label>';
-    if(activeMode===2){
+    let html=step==='name'?'<div class="foot">'+link('terms','Оферта и политика конфиденциальности')+'</div>'+
+      '<label class="agree"><input type="checkbox" id="accept-terms" required><span>Принимаю оферту и политику. Текст сохраняется на устройствах и в сжатом зашифрованном виде на сервере.</span></label>':'';
+    if(step!=='name'&&activeMode===2){
       const medium=deviceHeader['X-Device']?'Bluetooth':'локальную сеть (LAN)';
       html+='<label class="agree"><input type="checkbox" id="allow-nearby" '+(offerNearby?'checked':'')+'><span>Помогать соседям через '+medium+'. Устройство будет видно поблизости. Пересылка расходует заряд и трафик.</span></label>';
     }
@@ -154,25 +161,24 @@ function auth(step,login=''){
     desc=register?'Для начала придумайте логин и пароль.':'Введите логин и пароль от вашего аккаунта.';
     body=link('changeMode',icon('route',17)+modes[activeMode]+' · Изменить')+loginField(login)+pass('password','Пароль',register);
     body+=register?'<p class="hint">Логин от 4 до 32 символов. Подойдут латинские буквы, цифры и знак _.</p>':`<div class="forgot">${link('forgot','Забыли логин или пароль?')}</div>`;
+    if(!register&&accounts.length)body=accountButtons(accounts)+body;
     body+=consent()+primary(register?'Продолжить':'Войти',true);
     footer=register?'Уже есть аккаунт? '+link('login','Войти'):'Нет аккаунта? '+link('register','Создать аккаунт');
   }else if(step==='name'){
     title='Как вас зовут?';desc='Это имя увидят ваши собеседники. Его можно изменить в настройках.';
-    body=nameField('')+(temporary?'<p class="hint">Профиль сохранится во временной папке Windows. При её очистке аккаунт и история будут удалены.</p>':'')+primary('Создать аккаунт',true);footer=link('register','Назад к регистрации');
+    body=nameField('')+(temporary?'<p class="hint">Профиль сохранится во временной папке Windows. При её очистке аккаунт и история будут удалены.</p>':'')+consent()+primary('Зарегистрироваться',true);footer=link('register','Назад к регистрации');
   }else if(step==='forgot'){
     title='Восстановление';desc='Укажите секретный ключ, который вы получили при регистрации.';
     body=field('secret','Секретный ключ','Вставьте ключ','key','password','','autocomplete="off" maxlength="100"')+primary('Найти аккаунт',true);
     footer=link('login','Вернуться ко входу');
   }else if(step==='reset'){
-    title='Новый пароль';desc='Ваш логин — @'+esc(pending.login)+'. После смены пароля вы получите новый секретный ключ.';
+    title='Новый пароль';desc='Ваш логин — '+esc(pending.login)+'. После смены пароля вы получите новый секретный ключ.';
     body=pass('password','Новый пароль',true)+consent()+primary('Сменить пароль и войти');footer=link('login','Войти со старым паролем');
   }else{
     title='Секретный ключ';desc='Сохраните его отдельно. Он понадобится для восстановления доступа к аккаунту.';
     body=secretBox(pending.secret)+'<label class="agree"><input type="checkbox" required> Я сохранил ключ</label>'+primary('Продолжить',true);
   }
-  if(step==='name'){
-    body+='<div class="foot">'+link('terms','Оферта и политика конфиденциальности')+'</div>';
-  }
+
   root.innerHTML=`<div class="auth">
     <section class="scene">${brand}<h1>Ваши слова.<br><em>Ваш маршрут.</em></h1></section>
     <section class="entry">
@@ -221,8 +227,24 @@ const me=()=>({key:data.me.login,name:data.me.name});
 const time=at=>new Date(at*1000).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
 const day=at=>new Date(at*1000).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
 const shortTime=at=>day(at)===day(Date.now()/1000)?time(at):new Date(at*1000).toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
-const sub=c=>c.key==='#saved'?'Личные заметки':c.room?(c.room.channel?'Канал':'Группа')+' · '+c.room.users.length+' уч.':c.peer?'@'+c.peer.login+' · '+modes[data.mode]:'@'+c.key;
+const sub=c=>c.key==='#saved'?'Личные заметки':c.room?(c.room.channel?'Канал':'Группа')+' · '+c.room.users.length+' уч.':c.peer?modes[data.mode]:c.id||'Личный чат';
 const person=(c,act='select')=>`<button type="button" class="person" data-a="${act}" data-key="${esc(c.key)}">${avatar(c)}<span><b>${esc(c.name)}</b><small>${esc(sub(c))}</small></span>${icon('chevron',16)}</button>`;
+const languages=['Русский','English','Español','Deutsch','Українська'];
+const locale=new Map([["Настройки",["Settings","Ajustes","Einstellungen","Налаштування"]],["Мой профиль",["My profile","Mi perfil","Mein Profil","Мій профіль"]],["Аккаунты",["Accounts","Cuentas","Konten","Облікові записи"]],["Добавить аккаунт",["Add account","Añadir cuenta","Konto hinzufügen","Додати обліковий запис"]],["Локальный пароль",["Device password","Contraseña local","Lokales Passwort","Локальний пароль"]],["Пароль аккаунта",["Account password","Contraseña","Kontopasswort","Пароль облікового запису"]],["Язык",["Language","Idioma","Sprache","Мова"]],["Создать группу",["New group","Nuevo grupo","Neue Gruppe","Створити групу"]],["Создать канал",["New channel","Nuevo canal","Neuer Kanal","Створити канал"]],["Контакты",["Contacts","Contactos","Kontakte","Контакти"]],["Новый чат",["New chat","Nuevo chat","Neuer Chat","Новий чат"]],["Избранное",["Saved Messages","Guardados","Gespeichertes","Збережене"]],["Кошелёк Monero",["Monero wallet","Monedero Monero","Monero-Wallet","Гаманець Monero"]],["Ночной режим",["Night mode","Modo noche","Nachtmodus","Нічний режим"]],["Тёмная тема",["Dark mode","Modo oscuro","Dunkles Design","Темна тема"]],["Светлая тема",["Light mode","Modo claro","Helles Design","Світла тема"]],["Выйти из аккаунта",["Log out","Cerrar sesión","Abmelden","Вийти"]],["Выйти",["Log out","Cerrar sesión","Abmelden","Вийти"]],["Маршрут",["Route","Ruta","Route","Маршрут"]],["Маршрут сообщений",["Message route","Ruta de mensajes","Nachrichtenroute","Маршрут повідомлень"]],["Личный прокси",["Personal proxy","Proxy personal","Eigener Proxy","Власний проксі"]],["Оформление",["Appearance","Apariencia","Darstellung","Оформлення"]],["Безопасность",["Security","Seguridad","Sicherheit","Безпека"]],["Конфиденциальность",["Privacy and security","Privacidad","Datenschutz","Конфіденційність"]],["О себе",["About","Acerca de mí","Über mich","Про себе"]],["Имя",["Name","Nombre","Name","Ім’я"]],["Сохранить",["Save","Guardar","Speichern","Зберегти"]],["Отменить",["Cancel","Cancelar","Abbrechen","Скасувати"]],["Закрыть",["Close","Cerrar","Schließen","Закрити"]],["Назад",["Back","Atrás","Zurück","Назад"]],["Поиск",["Search","Buscar","Suchen","Пошук"]],["Поиск или ID",["Search or ID","Buscar o ID","Suche oder ID","Пошук або ID"]],["Поиск по сообщениям",["Search messages","Buscar mensajes","Nachrichten suchen","Пошук повідомлень"]],["Написать сообщение…",["Write a message…","Escribe un mensaje…","Nachricht schreiben…","Написати повідомлення…"]],["Напишите первое сообщение",["Send the first message","Escribe el primer mensaje","Erste Nachricht senden","Напишіть перше повідомлення"]],["Ничего не найдено",["No matches","Sin resultados","Keine Treffer","Нічого не знайдено"]],["Ответить",["Reply","Responder","Antworten","Відповісти"]],["Упомянуть",["Mention","Mencionar","Erwähnen","Згадати"]],["Копировать",["Copy","Copiar","Kopieren","Копіювати"]],["Копировать текст",["Copy text","Copiar texto","Text kopieren","Копіювати текст"]],["Удалить у себя",["Delete for me","Eliminar para mí","Für mich löschen","Видалити в мене"]],["Закрепить",["Pin","Fijar","Anheften","Закріпити"]],["Открепить",["Unpin","Desfijar","Loslösen","Відкріпити"]],["Заблокировать",["Block","Bloquear","Blockieren","Заблокувати"]],["Разблокировать",["Unblock","Desbloquear","Freigeben","Розблокувати"]],["Стикеры",["Stickers","Pegatinas","Sticker","Наліпки"]],["Мои стикеры",["My stickers","Mis pegatinas","Meine Sticker","Мої наліпки"]],["Медиа",["Media","Multimedia","Medien","Медіа"]],["Медиа в чате",["Chat media","Multimedia","Chatmedien","Медіа в чаті"]],["Приватный чат",["Private chat","Chat privado","Privater Chat","Приватний чат"]],["Принять приглашение",["Accept invitation","Aceptar invitación","Annehmen","Прийняти запрошення"]],["Напрямую",["Direct","Directo","Direkt","Напряму"]],["Через 3 прокси",["Three proxies","Tres proxies","Drei Proxys","Через 3 проксі"]],["Прокси + Tor",["Proxy + Tor","Proxy + Tor","Proxy + Tor","Проксі + Tor"]],["О чате",["Chat info","Info del chat","Chat-Info","Про чат"]],["Автоудаление",["Auto-delete","Autoeliminación","Auto-Löschung","Автовидалення"]],["В архив",["Archive","Archivar","Archivieren","В архів"]],["Вернуть из архива",["Unarchive","Desarchivar","Dearchivieren","З архіву"]],["Архив",["Archive","Archivo","Archiv","Архів"]],["Все",["All","Todos","Alle","Усі"]],["Непрочитанные",["Unread","Sin leer","Ungelesen","Непрочитані"]],["Отправить",["Send","Enviar","Senden","Надіслати"]],["Отправить XMR",["Send XMR","Enviar XMR","XMR senden","Надіслати XMR"]],["Проверить перевод",["Review transfer","Revisar envío","Zahlung prüfen","Перевірити переказ"]],["Сумма XMR",["Amount in XMR","Importe en XMR","Betrag in XMR","Сума XMR"]],["Обновить баланс",["Refresh balance","Actualizar saldo","Guthaben aktualisieren","Оновити баланс"]],["Подтвердите перевод",["Review transfer","Confirmar pago","Zahlung bestätigen","Підтвердьте переказ"]],["Сменить пароль",["Change password","Cambiar contraseña","Passwort ändern","Змінити пароль"]],["История сообщений",["Message history","Historial","Verlauf","Історія повідомлень"]],["Условия и правила",["Terms","Condiciones","Bedingungen","Умови та правила"]],["Удаление аккаунта",["Account deletion","Eliminar cuenta","Konto löschen","Видалення облікового запису"]],["Чат по коду",["Connect by code","Chat por código","Chat per Code","Чат за кодом"]]]);
+function translateControls(){
+  const language=data?.language||0;
+  document.documentElement.lang=['ru','en','es','de','uk'][language];
+  if(!language)return;
+  const translate=s=>locale.get(s)?.[language-1]||s;
+  for(const node of document.querySelectorAll('dialog h2,dialog .row>span,dialog .row,dialog .primary,dialog .field>label,#tabs button,button[data-a=back],button[data-a=send]')){
+    if(node.closest('.bubble,.person,[data-post] .selection,#bank h2')||node.dataset.pack||node.dataset.a==='setLang')continue;
+    for(const child of node.childNodes)if(child.nodeType===3){
+      const value=translate(child.nodeValue.trim());
+      if(value&&value!==child.nodeValue.trim())child.nodeValue=value;
+    }
+  }
+  for(const input of document.querySelectorAll('input[placeholder],textarea[placeholder]'))input.placeholder=translate(input.placeholder);
+}
 function shell(){
   root.innerHTML=`<div class="workspace">
     <aside><header>${ib('menu','menu','Главное меню')}<h2>Чаты</h2>${ib('new','write','Новый чат','accent')}</header>
@@ -233,36 +255,56 @@ function shell(){
     <section class="conversation"></section>
   </div>`;
 }
+// Do not rebuild unchanged lists on a receipt, presence or timer update.
+// Keep cached markup on the node so it disappears with the session.
+function updateList(selector,html){
+  const node=$(selector);
+  if(node.lastHtml===html&&node.lastLanguage===data.language)return;
+  node.lastLanguage=data.language;
+  node.innerHTML=html;
+  node.lastHtml=html;
+}
 function list(){
   if(!data)return;
   const tabs=[['all','Все'],['unread','Непрочитанные'],['archive','Архив']];
-  const unread=data.chats.reduce((n,c)=>n+(c.archived?0:c.unread),0);
-  $('#tabs').innerHTML=tabs.map(([id,label])=>`<button data-a="filter" data-key="${id}" class="${filter===id?'active':''}">${label}${id==='unread'&&unread?`<i>${unread}</i>`:''}</button>`).join('');
+  const unread=data.chats.reduce((n,c)=>n+(c.archived||c.muted?0:c.unread),0);
+  updateList('#tabs',tabs.map(([id,label])=>`<button data-a="filter" data-key="${id}" class="${filter===id?'active':''}">${label}${id==='unread'&&unread?`<i>${unread}</i>`:''}</button>`).join(''));
   const q=query.toLowerCase().trim().replace(/^@/,'');
   const chats=data.chats.filter(c=>(filter==='archive'?c.archived:!c.archived)&&(filter!=='unread'||c.unread));
-  if(q&&filter==='all')chats.push(...data.contacts.filter(p=>!data.chats.some(c=>c.key===p.key)));
-  const visible=chats.filter(c=>[c.name,c.peer?.login||c.key,c.last||'',data.contacts.find(x=>x.key===c.key)?.id||''].join(' ').toLowerCase().includes(q));
+  let visible=chats;
+  if(q){
+    const contacts=new Map(data.contacts.map(p=>[p.key,p.id]));
+    if(filter==='all'){
+      const known=new Set(data.chats.map(c=>c.key));
+      chats.push(...data.contacts.filter(p=>!known.has(p.key)));
+    }
+    visible=chats.filter(c=>[c.name,c.id||'',c.last||'',contacts.get(c.key)||''].join(' ').toLowerCase().includes(q));
+  }
   visible.sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(b.at||0)-(a.at||0));
-  $('.chats').innerHTML=visible.map(c=>`<button class="chat ${c.key===chosen?'selected':''}" data-key="${esc(c.key)}" data-a="select">${avatar(c)}
-    <span><span class="chatline"><b>${esc(c.name)}</b><time>${c.at?shortTime(c.at):''}</time></span>
+  let rows=visible.map(c=>`<button class="chat ${c.key===chosen?'selected':''}" data-key="${esc(c.key)}" data-a="select">${avatar(c)}
+    <span><span class="chatline"><b class="thread-name">${chatMarks(c)}<span>${esc(c.name)}</span></b><time>${c.at?shortTime(c.at):''}</time></span>
     <span class="chatline"><small>${c.mine&&c.key!=='#saved'?'Вы: ':''}${esc(c.last||sub(c))}</small>${c.unread?`<i>${c.unread}</i>`:c.pinned?icon('pin',15):''}</span></span></button>`).join('')||
     `<p class="empty">${q?'Ничего не найдено':filter==='archive'?'Архив пуст':'Все сообщения прочитаны'}</p>`;
-  if(/^m1-[a-f0-9]{32}$/.test(q))$('.chats').innerHTML='<button class="add" data-a="byId">Написать по ID</button>';
-  if(!q&&filter==='all'&&data.chats.length===1)$('.chats').insertAdjacentHTML('beforeend',`<button class="add" data-a="new">${icon('plus',18)} Написать по ID</button>`);
-  $('#account').innerHTML=(data.nearby&&data.nearby!=='off'?ib('nearby','group','Bluetooth · '+radioLabel(),'accent'):'')+(data.forwarding?ib('noForward','group','Пересылка активна · остановить','accent'):'')+`<button data-a="profile">${avatar(me())}<span><b>${esc(data.me.name)}</b><small>@${esc(data.me.login)}</small></span></button>${ib('settings','sliders','Настройки')}`;
+  if(/^@[a-z][a-z0-9_]{3,31}$/i.test(query.trim()))rows='<button class="add" data-a="byId">Найти по тегу</button>';
+  if(/^m1-[a-f0-9]{32}$/.test(q))rows='<button class="add" data-a="byId">Написать по ID</button>';
+  if(!q&&filter==='all'&&data.chats.length===1)rows+=`<button class="add" data-a="new">${icon('plus',18)} Написать по ID</button>`;
+  updateList('.chats',rows);
+  updateList('#account',(data.nearby&&data.nearby!=='off'?ib('nearby','group','Bluetooth · '+radioLabel(),'accent'):'')+(data.forwarding?ib('noForward','group','Пересылка активна · остановить','accent'):'')+`<button data-a="profile">${avatar(me())}<span><b>${esc(data.me.name)}</b><small>${esc(data.me.login)}</small></span></button>${ib('settings','sliders','Настройки')}`);
 }
 function drawThread(force=false){
   const c=current(),main=$('.conversation');
   $('.workspace').classList.toggle('view-chat',!!c);
   if(!c){
+    cancelQuick();dropPreviews();
     main.innerHTML=`<div class="intro"><img src="/mark.svg" width="72" height="72" alt=""><h2>Начните общение</h2><p>Введите ID собеседника или поделитесь своим.</p>
       <button class="primary" data-a="new">${icon('write',19)} Написать по ID</button>${link('myId','Скопировать мой ID')}</div>`;
     inChat='';return;
   }
-  const status=c.blocked?'Контакт заблокирован':c.canWrite===false?'В этом канале пишет только автор':'';
+  const status=c.key==='#support'?'Чтобы ответить, нажмите на имя отправителя':c.blocked?'Контакт заблокирован':c.canWrite===false?'В этом канале пишет только автор':'';
   const reset=force||inChat!==chosen||!$('.history');
   if(reset){
-    main.innerHTML=`<header>${ib('back','back','К списку чатов','mobile')}<button class="details" data-a="info"></button>${chosen.startsWith('peer:')?ib('audioCall','phone','Позвонить')+ib('videoCall','video','Видеозвонок'):''}${ib('find','search','Поиск в переписке')}${ib('info','dots','Меню чата')}</header>
+    cancelQuick();dropPreviews();
+    main.innerHTML=`<header>${ib('back','back','К списку чатов','mobile')}<button class="details" data-a="info"></button>${chosen.startsWith('peer:')&&!c.blocked?ib('audioCall','phone','Позвонить')+ib('videoCall','video','Видеозвонок'):''}${ib('find','search','Поиск в переписке')}${ib('info','dots','Меню чата')}</header>
       <div class="input find" hidden>${icon('search',18)}<input aria-label="Поиск по загруженным сообщениям" placeholder="Поиск по загруженным сообщениям" type="search">${ib('find','close','Закрыть поиск')}</div>
       <button class="pinned-banner" data-a="pinnedList" hidden></button><div class="history"></div><div class="compose"></div>`;
     inChat=chosen;
@@ -270,9 +312,10 @@ function drawThread(force=false){
   $('.details').innerHTML=avatar(c)+`<span><b>${esc(c.name)}</b><small>${esc(sub(c))}</small></span>`;
   const bar=$('.compose');
   if(status){
+    cancelQuick();
     bar.innerHTML=`<small>${status}</small>`;
   }else if(!$('#message')){
-    bar.innerHTML=`<form data-op="send">${ib('attach','clip','Прикрепить файл или записать видео')}${ib('pack','sticker','Стикеры')}<textarea id="message" rows="1" name="text" aria-label="Сообщение" placeholder="Написать сообщение…" maxlength="12000"></textarea>${ib('smile','smile','Эмодзи','smile-icon')}${ib('voice','mic','Записать голосовое сообщение')}<button class="send" title="Отправить" aria-label="Отправить">${icon('send',21)}</button></form>`;
+    bar.innerHTML=`<form data-op="send">${ib('attach','clip','Прикрепить файл или записать видео')}${ib('pack','sticker','Стикеры')}<textarea id="message" rows="1" name="text" aria-label="Сообщение" placeholder="Написать сообщение…" maxlength="12000"></textarea>${ib('smile','smile','Эмодзи','smile-icon')}${quickButton()}<button class="send" title="Отправить" aria-label="Отправить">${icon('send',21)}</button></form>`;
     $('#message').value=drafts.get(chosen)||'';
     resizeMessage();
     if(reset&&innerWidth>720&&!modal.open)$('#message').focus();
@@ -293,8 +336,7 @@ function renderHistory(reset=false,prepend=false){
   const bottom=box.scrollHeight-box.scrollTop-box.clientHeight<75, height=box.scrollHeight;
   const term=$('.find input').value.trim().toLowerCase();
   const all=[...new Map([...older,...data.messages].map(m=>[m.id,m])).values()];
-  const items=all.filter(m=>(!m.expires||m.expires*1000>Date.now())&&[m.text,...m.files.map(f=>f.name)].join(' ').toLowerCase().includes(term));
-  dropPreviews();
+  const items=all.filter(m=>!m.reaction&&(!m.expires||m.expires*1000>Date.now())&&[m.text,...m.files.map(f=>f.name)].join(' ').toLowerCase().includes(term));
   let last='';
   const body=items.map(m=>{
     const mine=m.from===data.me.login;
@@ -303,11 +345,11 @@ function renderHistory(reset=false,prepend=false){
     last=date;
     const label=m.viewed?'Просмотрено':m.sent?'Отправлено':'';
     const mark=label?`<span aria-label="${label}" title="${label}">${icon(m.viewed?'done':'check',16)}</span>`:'';
-    return stamp+`<div data-post="${esc(m.id)}" class="bubble ${mine?'out':''}">${!mine&&c.room?`<strong>@${esc(data.chats.find(x=>x.key===m.from)?.name||m.from)}</strong>`:''}${messageExtras(m)}<span>${esc(m.text)}</span><time>${messageMenu(m)}${time(m.at)}${mine&&c.key!=='#saved'?mark:''}</time></div>`;
+    return stamp+`<div data-post="${esc(m.id)}" class="bubble ${mine?'out':''}">${!mine&&c.key==='#support'?`<button class="author" data-a="select" data-key="${esc(m.from)}">${esc([...data.chats,...data.contacts].find(x=>x.key===m.from)?.name||m.from)}</button>`:!mine&&c.room?`<strong>@${esc([...data.chats,...data.contacts].find(x=>x.key===m.from)?.name||'Участник')}</strong>`:''}${messageExtras(m)}<span>${messageText(m.text)}</span>${m.reactions?.length?`<small class="reactions">${esc(m.reactions.join(" "))}</small>`:""}<time>${messageMenu(m)}${time(m.at)}${mine&&c.key!=='#saved'?mark:''}</time></div>`;
   }).join('');
   const empty=term?'Совпадений нет':c.key==='#saved'?'Здесь можно хранить личные заметки':'Напишите первое сообщение';
-  box.innerHTML=`<div class="flow">${more?link('older','Показать предыдущие'):''}${body||`<div class="empty-chat">${icon(c.key==='#saved'?'save':'chat',32)}${empty}</div>`}</div>`;
-  loadPreviews();
+  const content=`<div class="flow">${more?link('older','Показать предыдущие'):''}${body||`<div class="empty-chat">${icon(c.key==='#saved'?'save':'chat',32)}${empty}</div>`}</div>`;
+  updateHistory(box,content,items,!reset&&!prepend&&!term&&bottom);
   box.onscroll=queueRead;
   if(prepend)box.scrollTop+=box.scrollHeight-height;
   else if(bottom||reset)box.scrollTop=box.scrollHeight;
@@ -341,13 +383,22 @@ async function refresh(force=false){
   }
   if(!older.length)more=v.more;
   const radioChanged=data&&data.nearby!==v.nearby;
-  data=v;phone.render(data.calls);document.body.classList.toggle('light',data.light);
-  list();drawThread(force);
+  const bankingChanged=JSON.stringify(data?.bank)!==JSON.stringify(v.bank);
+  data=v;
+  if(bankingChanged&&modal.open&&modal.querySelector('#bank')&&(!modal.querySelector('input:focus')||!v.bank?.wallet?.review&&modal.querySelector('form[data-op=confirm]')))walletPanel();
+  if(bankingChanged&&modal.open&&modal.querySelector('#find-tag')&&!v.bank.busy){
+    const found=v.bank.found;
+    if(found)panel('Профиль','<h3>@'+esc(found.tag)+'</h3><p>'+esc(found.bio||'')+'</p>'+secretBox(found.id,'Скопировать ID')+'<button class="add" data-a="found" data-key="'+esc(found.id)+'">Открыть чат</button>');
+    else $('#find-tag').textContent=v.bank.message||'Нет совпадений';
+  }
+  phone.render(data.calls);document.body.classList.toggle('light',data.light);
+  list();drawThread(force);translateControls();
   if(radioChanged){
     if(modal.open&&['settings','nearby'].includes(originView))show(originView);
     if(data.nearby==='failed')toast('Проверьте Bluetooth и разрешения в настройках');
     if(data.nearby==='active')toast('Поиск соседей включён');
   }
+  if(modal.open&&originView==='sessions'&&bankingChanged)sessionsPanel();
   if(modal.open&&originView==='invite')updateInvite();
   if(modal.open&&originView==='route')updateRoute();
   queueRead();
@@ -383,6 +434,7 @@ async function readVisible(){
 window.addEventListener('focus',queueRead);
 modal.addEventListener('close',queueRead);
 async function select(key){
+  cancelQuick();
   dropPreviews();
   chosen=key;query='';filter=data.chats.some(c=>c.key===key&&c.archived)?'archive':'all';older=[];previous='';
   if($('.search input'))$('.search input').value='';
@@ -391,7 +443,7 @@ async function select(key){
 async function poll(){
   if(polling||busy||!token||page!=='chats')return;
   polling=true;
-  try{await refresh()}catch(e){if(!offline)toast(e.message);offline=true}finally{polling=false}
+  try{await refresh();if(!liveId)await readLive()}catch(e){if(!offline)toast(e.message);offline=true}finally{polling=false}
 }
 setInterval(poll,2100);
 window.addEventListener('pageshow',e=>{if(e.persisted)window.location.reload()});
@@ -399,7 +451,11 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){previous=
 
 let verified='';
 function moveToast(){if(modal.contains($('#toast')))document.body.append($('#toast'))}
-function closeModal(){resetMedia();moveToast();modal.close();modal.replaceChildren();originView='';verified=''}
+let liveId='',livePhase='',liveRead=false;
+function closeModal(){
+  modal.classList.remove('post-popup');
+  if(liveId){const id=liveId;liveId=livePhase='';request('call_stop',{id}).catch(()=>{});}
+  resetMedia();moveToast();modal.close();modal.replaceChildren();originView='';verified=''}
 modal.addEventListener('cancel',e=>{e.preventDefault();closeModal()});
 modal.addEventListener('click',e=>{
   if(e.target!==modal)return;
@@ -407,27 +463,64 @@ modal.addEventListener('click',e=>{
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeModal();
 });
 function panel(title,body,back=''){
+  cancelQuick();modal.classList.remove('post-popup');
   moveToast();modal.innerHTML=`<header>${back?ib('return','back','Назад'):''}<h2 id="modal-title">${title}</h2>${ib('dismiss','close','Закрыть')}</header><div class="content">${body}</div>`;
   modal.dataset.back=back;
   if(!modal.open)modal.showModal();
-  modal.scrollTop=0;
+  modal.scrollTop=0;translateControls();
 }
 const contacts=()=>data.contacts.map(c=>person(c)).join('')||'<p class="empty">Здесь появятся ваши собеседники.</p>';
+async function bank(action,values={},render=true){
+  await request('banking',{request:{action,...values}});
+  if(render)panel('Monero','<div id="bank">Ожидание ответа…</div>');
+  await refresh(true);
+}
+async function findPerson(id){
+  if(id.startsWith('@')){
+    panel('Поиск','<p id="find-tag">Поиск…</p>');
+    return bank('lookup',{to:id},false);
+  }
+  const found=await request('open_id',{id});
+  return select(found.key);
+}
+function walletPanel(to=''){
+  const b=data.bank||{},w=b.wallet||{},r=w.review,rate=w.rate;
+  const header='<div id="bank">'+(b.message?'<p role="alert">'+esc(b.message)+'</p>':'');
+  if(b.busy)return panel('Monero',header+'Проверяем данные…</div>');
+  let body='';
+  if(r){
+    body='<h3>'+esc(r.amount)+' XMR</h3><p class="hint">Комиссия отправителя · '+esc(r.fee)+' XMR</p>'+secretBox(r.to,'Скопировать адрес')+'<p>Проверьте адрес. После отправки платёж нельзя отменить.</p>'+form('confirm','<input type="hidden" name="hash" value="'+esc(r.hash)+'">'+pass()+primary('Отправить XMR'))+link('cancelQuote','Отменить');
+  }else if(w.address){
+    body='<h2>'+(w.refresh?'…':esc(w.balance))+' XMR</h2>';
+    if(!w.refresh)body+='<p>Доступно · '+esc(w.available)+' XMR</p>';
+    body+=rate&&!w.refresh?'<p>≈ '+esc(rate.usdt)+' USDT</p><p class="hint">1 XMR = '+esc(rate.price)+' USDT · '+time(rate.at)+'</p>':'<p class="hint">Курс XMR / USDT недоступен</p>';
+    body+='<h3>Получить</h3>'+secretBox(w.address,'Скопировать адрес');
+    if(!w.refresh)body+=form('quote',field('to','Отправить','Адрес Monero, ID или @тег','user','text',to,'maxlength="106"')+field('amount','Сумма XMR','0,00','write','text','','inputmode="decimal"')+primary('Проверить перевод'));
+    for(const o of w.history||[])body+='<p>'+esc(o.amount)+' XMR · '+(o.state==='sent'?'Отправлено':'Проверяется, не повторяйте перевод')+'</p>'+secretBox(o.hash,'Скопировать TXID');
+  }
+  panel('Monero',header+body+row('syncWallet','clock','Обновить баланс')+row('homeWallet','user','Мой кошелёк')+row('recoverWallet','key','Остаток удалённого аккаунта')+'</div>');
+}
 function show(view){
   originView=view;verified='';
   const c=current(),u=data.me;
-  const profile=`<button class="person profile" data-a="profile">${avatar(me(),true)}<span><b>${esc(u.name)}</b><small>@${esc(u.login)}</small></span>${icon('chevron',17)}</button>`;
+  const profile=`<button class="person profile" data-a="profile">${avatar(me(),true)}<span><b>${esc(u.name)}</b><small>${esc(u.login)}</small></span>${icon('chevron',17)}</button>`;
   switch(view){
-    case 'menu':return panel('Nexora',profile+row('new','write','Новый чат')+row('group','group','Создать группу')+row('channel','channel','Создать канал')+row('saved','save','Избранное')+row('invite','link','Чат по коду')+row('settings','sliders','Настройки')+row('logout','logout','Выйти'));
-    case 'settings':return panel('Настройки',profile+row('route','route','Маршрут',modes[data.mode||0])+(data.nearby?row('nearby','group','Передача поблизости',radioLabel()):'')+row('proxy','link','Личный прокси',personalLabel())+row('routing','route','Ретранслятор и пул',data.relay?'Настроено':'Настроить')+row('security','shield','Безопасность')+row('terms','lock','Условия и правила')+row('theme',data.light?'moon':'sun',data.light?'Тёмная тема':'Светлая тема')+row('logout','logout','Выйти'),'menu');
-    case 'profile':return panel('Мой профиль',avatarForm()+form('profile',nameField(u.name)+field('bio','О себе','Расскажите о себе','write','text',u.bio,'maxlength="160" data-optional')+`<p class="hint">Логин · @${esc(u.login)}</p><h3>Мой ID</h3>${secretBox(u.id,'Скопировать мой ID')}`+primary('Сохранить')),'settings');
-    case 'security':return panel('Безопасность',(row('allowCalls','phone','Входящие звонки',data.calls.enabled?'Контакты':'Выкл.')+'<p class="hint">Действует до остановки приёма или смены маршрута. Для входящих включите приём в «Чате по коду».</p>')+row('inactive','clock','Удаление аккаунта',u.inactive?u.inactive+' дн.':'Выкл.')+row('password','lock','Сменить пароль')+row('secret','key','Показать секретный ключ')+row('rotate','key','Заменить секретный ключ')+'<p class="hint">Вход сохраняется до выхода из аккаунта. На общем компьютере выходите из аккаунта после переписки.</p>','settings');
+    case 'privacy':return privacyPanel();
+    case 'sessions':return sessionsPanel();
+    case 'join':return joinPanel('');
+    case 'support':return panel('Написать администратору',data.support&&data.support!==u.id?
+      form('support','<label class="field">Ваше обращение<textarea name="text" required maxlength="12000" rows="5" placeholder="Что произошло?"></textarea></label><p class="hint">Администратор сможет ответить вам в личном чате.</p>'+primary('Отправить')):
+      '<p class="hint">'+(data.support?'Входящие сообщения появятся в чате «Обращения».':'Адрес администратора пока не настроен.')+'</p>','menu');
+    case 'menu':return panel('Nexora',profile+row('wallet','shield','Monero','XMR')+(deviceHeader['X-Device']?row('accounts','group','Аккаунты',String(data.accounts.length)+' / 30'):'')+row('new','write','Новый чат')+row('group','group','Создать группу')+row('channel','channel','Создать канал')+row('join','link','Вступить по ссылке')+row('support','chat','Обращение админу')+row('saved','save','Избранное')+row('invite','link','Чат по коду')+row('settings','sliders','Настройки')+row('logout','logout','Выйти'));
+    case 'settings':return panel('Настройки',profile+row('privacy','lock','Конфиденциальность')+row('sessions','shield','Активные сессии')+row('language','chat','Язык',languages[data.language||0])+row('route','route','Маршрут',modes[data.mode||0])+(data.nearby?row('nearby','group','Передача поблизости',radioLabel()):'')+row('proxy','link','Личный прокси',personalLabel())+row('routing','route','Ретранслятор и пул',data.relay?'Настроено':'Настроить')+row('security','shield','Безопасность')+row('terms','lock','Условия и правила')+row('theme',data.light?'moon':'sun',data.light?'Тёмная тема':'Светлая тема')+row('logout','logout','Выйти'),'menu');
+    case 'profile':return panel('Мой профиль','<div class="identity-card">'+avatarForm()+'</div>'+form('profile',nameField(u.name)+field('tag','Публичный тег','@tag','user','text',data.bank?.profile?.tag||'','maxlength="33" data-optional')+field('bio','О себе','Расскажите о себе','write','text',u.bio,'maxlength="160" data-optional')+`<p class="hint">Логин · ${esc(u.login)}</p><h3>Мой ID</h3>${secretBox(u.id,'Скопировать мой ID')}`+primary('Сохранить')),'settings');
+    case 'security':return panel('Безопасность',(row('allowCalls','phone','Входящие звонки',data.calls.enabled?'Контакты':'Выкл.')+'<p class="hint">Настройка сохраняется. Для звонков по коду включите приём в «Чате по коду».</p>')+row('inactive','clock','Удаление аккаунта',u.inactive?u.inactive+' дн.':'Выкл.')+row('password','lock','Сменить пароль')+row('secret','key','Показать секретный ключ')+row('rotate','key','Заменить секретный ключ')+'<p class="hint">Вход сохраняется до выхода из аккаунта. На общем компьютере выходите из аккаунта после переписки.</p>','settings');
     case 'password':return panel('Смена пароля',form('password',pass('current','Текущий пароль')+pass('password','Новый пароль',true)+primary('Сменить пароль')),'security');
     case 'secret':case 'rotate':return panel('Секретный ключ',form(view,pass()+`<p class="hint">${view==='rotate'?'Старый ключ сразу перестанет действовать. Сохраните новый ключ отдельно.':'Подтвердите пароль, чтобы увидеть ключ восстановления.'}</p>`+primary(view==='rotate'?'Заменить ключ':'Показать ключ')),'security');
     case 'route':return panel('Маршрут сообщений',form('route',
       `<div id="route-preview" aria-live="polite">${routePreview(data.mode)}</div>`+
       routeOptions(data.mode)+
-      '<label class="agree"><input type="checkbox" name="direct" '+(data.direct&&data.mode===2&&!data.proxy?'checked':'')+(data.mode===4||data.proxy?' disabled':'')+'><span>Напрямую, когда оба в сети. Собеседник увидит ваш IP. Без серверной копии. При недоступности соединения — через сервер. С Tor и личным прокси эта опция отключена.</span></label>'+'<p class="hint">Оба маршрута работают с любым ID. Входной шлюз видит IP подключения. Tor запускается на шлюзе.</p>'+
+      '<label class="agree"><input type="checkbox" name="direct" '+(data.direct&&data.mode===2&&!data.proxy?'checked':'')+(data.mode===4||data.proxy?' disabled':'')+'><span>Разрешить прямые приватные чаты. Сетевые контакты смогут узнать ваш IP до принятия приглашения. С Tor и личным прокси эта опция отключена.</span></label>'+'<p class="hint">Оба маршрута работают с любым ID. Входной шлюз видит IP подключения. Tor запускается на шлюзе.</p>'+
       primary('Сохранить')),'settings');
     case 'proxy':return panel('Личный прокси',form('proxy',
       `<div class="route-head"><span>Сейчас · ${esc(personalLabel())}</span><small>${data.proxy?'Укажите новые данные для замены прокси.':'Прокси добавится перед выбранным маршрутом.'}</small></div>`+
@@ -463,18 +556,20 @@ function show(view){
       '<p class="hint">Пустое поле оставит пул без изменений. Для удаления из профиля введите []. Никогда не вводите API-ключ.</p>'+
       pass('password','Подтвердите пароль')+primary('Сохранить')),'settings');
     case 'new':return panel('Новый чат',
-      form('open_id',field('id','ID собеседника','m1-…','user','text',query.trim().startsWith('m1-')?query.trim():'','autocomplete="off" maxlength="64"')+primary('Написать по ID'))+
+      form('open_id',field('id','ID или публичный тег','m1-… или @tag','user','text',query.trim().startsWith('m1-')?query.trim():'','autocomplete="off" maxlength="64"')+primary('Написать по ID'))+
       '<h3>Мой ID</h3>'+secretBox(u.id,'Скопировать мой ID')+
       '<p class="hint">Скопируйте свой ID или вставьте полный ID собеседника. Для первого контакта через интернет отправьте текст.</p>'+
-      row('invite','link','Чат по коду · другой ПК')+row('group','group','Создать группу')+row('channel','channel','Создать канал')+`<h3>Мои контакты</h3>${contacts()}`);
-    case 'group':case 'channel':return panel(view==='group'?'Новая группа':'Новый канал',form(view,field('title','Название','Введите название',view,'text','','maxlength="48"')+'<h3>Участники · до 15 человек</h3><p class="hint">Выберите контакты с этого ПК или из сети. Для сетевой группы все участники должны обменяться кодами друг с другом.</p>'+data.contacts.concat(data.chats.filter(c=>c.peer&&!c.blocked)).map(p=>`<label class="person">${avatar(p)}<span><b>${esc(p.name)}</b><small>${p.peer?'Сеть · '+esc(p.peer.login):'@'+esc(p.key)}</small></span><input type="checkbox" name="user" value="${esc(p.key)}"></label>`).join('')+(data.contacts.length||data.chats.some(c=>c.peer&&!c.blocked)?primary('Создать'):'<p class="empty">Сначала откройте чат по ID.</p>')),'new');
+      row('join','link','Вступить по ссылке')+row('invite','link','Чат по коду · другой ПК')+row('group','group','Создать группу')+row('channel','channel','Создать канал')+`<h3>Мои контакты</h3>${contacts()}`);
+    case 'group':case 'channel':return panel(view==='group'?'Новая группа':'Новый канал',form(view,field('title','Название','Введите название',view,'text','','maxlength="48"')+'<h3>Участники · до 15 человек</h3><p class="hint">Можно создать без участников и пригласить их по ссылке. Выбирайте контакты с этого ПК или из сети. Для сетевой группы все участники должны обменяться кодами друг с другом.</p>'+data.contacts.concat(data.chats.filter(c=>c.peer&&!c.blocked)).map(p=>`<label class="person">${avatar(p)}<span><b>${esc(p.name)}</b><small>${p.peer?'Сеть':esc(p.id||'')}</small></span><input type="checkbox" name="user" value="${esc(p.key)}"></label>`).join('')+primary('Создать')),'new');
     case 'info':{
       if(!c)return;
       const title=c.room?'Участники':'О чате';
-      const detail=c.room?c.room.users.map(login=>`<p class="member">@${esc(data.chats.find(x=>x.key===login)?.name||login)}</p>`).join(''):c.peer?`<p class="hint">Отпечаток · ${esc(c.peer.fingerprint)}</p>`:'';
-      return panel(title,`<div class="person">${avatar(c,true)}<span><b>${esc(c.name)}</b><small>${esc(sub(c))}</small></span></div>${detail}`+
+      const detail=c.room?c.room.users.map(login=>`<p class="member">@${esc(login===data.me.login?data.me.name:[...data.chats,...data.contacts].find(x=>x.key===login)?.name||'Участник')}</p>`).join(''):c.peer?`<p class="hint">Отпечаток · ${esc(c.peer.fingerprint)}</p>`:'';
+      return panel(title,`<div class="person identity-card contact-card">${avatar(c,true)}<span><b>${esc(c.name)}</b><small>${esc(sub(c))}</small></span></div>`+communityRows(c)+detail+
+        (c.peer&&!c.blocked?row('private','lock','Приватный чат'):'')+
+        (c.id&&!c.blocked?row('pay','shield','Отправить XMR'):'')+
         (c.peer&&!c.blocked?row('restoreHistory','archive','Загрузить историю с сервера'):'')+
-        (data.chats.some(t=>t.key===chosen)?row('timer','clock','Автоудаление',ttlLabel(c.ttl))+row('pinned','pin',c.pinned?'Открепить':'Закрепить')+row('archived','archive',c.archived?'Вернуть из архива':'В архив')+(!c.room&&c.key!=='#saved'?row('blocked','lock',c.blocked?'Разблокировать':'Заблокировать'):''):''));
+        (data.chats.some(t=>t.key===chosen)?row('timer','clock','Автоудаление',ttlLabel(c.ttl))+row('pinned','pin',c.pinned?'Открепить':'Закрепить')+row('archived','archive',c.archived?'Вернуть из архива':'В архив')+(!c.room&&c.key!=='#saved'&&c.key!=='#support'?row('blocked','lock',c.blocked?'Разблокировать':'Заблокировать'):''):''));
     }
     case 'invite':
       panel('Чат по коду',`<div id="mine"></div><h3>Код собеседника</h3>`+
@@ -499,13 +594,28 @@ function updateInvite(){
 async function submit(op,values){
   const v=Object.fromEntries(values);
   switch(op){
+    case 'privacy':{
+      const settings=Object.fromEntries(Object.keys(data.privacy).map(k=>[k,values.has(k)]));
+      await request('privacy',{settings});closeModal();await refresh();toast('Настройки сохранены');return;
+    }
+    case 'join':case 'support':{
+      const {key}=await request(op==='join'?'join_room':'support',v);
+      await select(key);toast(op==='join'?'Запрос отправлен. Чат появится после ответа владельца.':'Обращение отправлено');return;
+    }
     case 'welcome':{
       const mode=Number(v.mode);
       const result=await request('prepare',{mode});
       offerNearby=mode===2;
       activeMode=mode;setToken(result.ticket);return auth('login');
     }
-    case 'open_id':return select((await request('open_id',{id:v.id.trim()})).key);
+    case 'unlock':return switchUser(v.login,v.pin);
+    case 'device_pin':await request('device_pin',v);closeModal();toast('Настройки сохранены');break;
+    case 'open_id':return findPerson(v.id.trim());
+    case 'ephemeral':{
+      const input=$('#live-text');await request('private_text',{id:liveId,text:v.text});
+      if(input){input.value='';input.focus()}return readLive();
+    }
+    case 'quote':case 'confirm':case 'restore':return bank(op,v);
     case 'login':return signed(await request('login',v));
     case 'register':
       if(!/^@?[a-zA-Z0-9_]{4,32}$/.test(v.login.trim()))throw Error('Проверьте логин. Используйте 4–32 символа a–z, 0–9 или _.');
@@ -529,7 +639,7 @@ async function submit(op,values){
     case 'listen':await request('listen',{address:v.address||'',password:v.password});break;
     case 'inspect':{
       const contact=await request('inspect',v);verified=v.code;
-      return panel('Проверка контакта',`<h3>${esc(contact.name)} · @${esc(contact.login)}</h3><p class="hint">${esc(contact.address)}</p><div class="secret"><code>${esc(contact.fingerprint)}</code></div><p class="hint">Сверьте отпечаток с владельцем кода голосом или лично до добавления контакта.</p>${form('add',primary('Подтвердить и открыть чат'))}`,'invite');
+      return panel('Проверка контакта',`<h3>${esc(contact.name)}</h3><p class="hint">${esc(contact.address)}</p><div class="secret"><code>${esc(contact.fingerprint)}</code></div><p class="hint">Сверьте отпечаток с владельцем кода голосом или лично до добавления контакта.</p>${form('add',primary('Подтвердить и открыть чат'))}`,'invite');
     }
     case 'add':return select((await request('add',{code:verified})).key);
     case 'volunteer':
@@ -539,7 +649,13 @@ async function submit(op,values){
     case 'proxy':
       await request('personal',{proxy:{http:v.type==='HTTP',address:v.address.trim(),username:v.username,password:v.password}});
       closeModal();toast('Личный прокси сохранён');break;
-    case 'profile':case 'password':case 'route':
+    case 'profile':{
+      const {tag,...fields}=v;
+      await request('profile',fields);
+      if(tag||data.bank?.profile?.tag||fields.bio)await bank('profile',{tag},false);
+      closeModal();toast('Профиль сохранён');break;
+    }
+    case 'password':case 'route':
       await request(op,op==='route'?{mode:Number(v.mode)}:v);
       if(op==='route'){
         const enabled=Number(v.mode)===2&&!data.proxy&&v.direct==='on';
@@ -584,9 +700,11 @@ document.addEventListener('submit',async e=>{
   const input=f.querySelector('textarea');if(input)input.readOnly=true;
   busy=true;
   try{
-    if(['login','register','reset'].includes(f.dataset.op)){
+    if(f.dataset.op==='name'){
       termsAccepted=!!f.querySelector('#accept-terms')?.checked;
       if(!termsAccepted)throw Error('Примите оферту и политику конфиденциальности');
+    }
+    if(['login','register','reset'].includes(f.dataset.op)){
       offerNearby=!!f.querySelector('#allow-nearby')?.checked;
     }
     await submit(f.dataset.op,fields);
@@ -598,9 +716,51 @@ document.addEventListener('submit',async e=>{
     }
   }finally{busy=false;if(btn)btn.disabled=false;if(input)input.readOnly=false}
 });
+async function readLive(){
+  if(liveRead||!token||page!=='chats'||document.hidden)return;
+  liveRead=true;
+  try{
+    const v=await request('private_state');
+    if(!v.id){
+      if(liveId){liveId=livePhase='';closeModal()}
+      if(v.error)toast(v.error);
+      return;
+    }
+    const route={1:'Напрямую',3:'3 прокси',4:'Прокси + Tor'}[v.route]||'';
+    if(liveId!==v.id||livePhase!==v.phase||!$('#live-body')){
+      liveId=v.id;livePhase=v.phase;
+      const body=v.phase==='live'?'<div id="live-list"></div>'+form('ephemeral','<input id="live-text" name="text" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="4096" required placeholder="Сообщение">'+primary('Отправить')):v.phase==='ring'?row('acceptLive','shield','Принять приглашение'):'Ожидание соединения…';
+      panel('Приватный чат','<div id="live-body"><p class="hint">'+route+' · Переписка исчезнет при закрытии</p>'+body+row('dismiss','close',v.phase==='ring'?'Отклонить':'Завершить чат')+'</div>');
+    }
+    const list=$('#live-list');
+    if(list){
+      const html=v.lines.map(([mine,s])=>'<p class="bubble '+(mine?'out':'')+'">'+esc(s)+'</p>').join('');
+      if(list.innerHTML!==html){list.innerHTML=html;list.scrollTop=list.scrollHeight}
+    }
+  }catch{if(liveId)closeModal()}finally{liveRead=false}
+}
+setInterval(()=>{if(liveId)readLive()},450);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&liveId)closeModal();
+  if(document.hidden&&deviceHeader['X-Device']&&data?.accounts?.some(([login,pin])=>pin&&login===data.me.login)){
+    const old=token;
+    request('lock').catch(()=>{}).finally(()=>{if(old===token)clear()});
+    root.replaceChildren();closeModal();
+  }
+});
 async function action(act,b){
   const k=b.dataset.key;
   switch(act){
+    case 'joinLink':return joinPanel(k);
+    case 'roomLink':case 'rotateLink':{
+      const {link}=await request('room_link',{key:chosen,rotate:act==='rotateLink'});
+      return panel('Ссылка-приглашение',secretBox(link,'Скопировать ссылку')+
+        '<p class="hint">Участник вступит, когда вы будете в сети. Для сетевой группы нужны проверенные контакты всех участников. Новая ссылка отменяет прежнюю.</p>'+row('replaceLink','link','Заменить ссылку'),'info');
+    }
+    case 'replaceLink':return panel('Заменить ссылку?',row('rotateLink','link','Да, отключить старую ссылку'),'info');
+    case 'leave':return panel(isOwner(current())?'Закрыть чат для всех?':'Покинуть чат?',row('confirmLeave','logout',isOwner(current())?'Закрыть для всех':'Выйти из чата'),'info');
+    case 'confirmLeave':await request('leave_room',{key:chosen});return select('');
+    case 'unblock':await request('flag',{key:k,field:'blocked',value:false});await refresh();return show('privacy');
     case 'terms':{
       const response=await fetch('/terms',{cache:'no-store',credentials:'omit'});
       if(!response.ok)throw Error('Не удалось открыть правила');
@@ -611,13 +771,43 @@ async function action(act,b){
       await request('nearby',{enabled:act!=='radioOff',background:act==='radioBackground'});await refresh();return show('nearby');
     case 'noForward':await request('volunteer',{bind:''});await refresh();return show('routing');
     case 'allowCalls':await request('call_receive',{enabled:!data.calls.enabled});await refresh(true);return show('security');
-    case 'audioCall':case 'videoCall':return phone.start(act==='videoCall');
+    case 'audioCall':case 'videoCall':if(modal.open)closeModal();return phone.start(act==='videoCall');
     case 'attach':return uploadMenu();
     case 'voice':return recordMedia(false);
     case 'round':return recordMedia(true);
     case 'finishRecord':return stopCapture();
     case 'file':case 'photos':return pick(act==='file'?'':'image/*,video/*',true,files=>stage(files,act==='file'?'file':null));
-    case 'pack':return stickerPanel(k);
+    case 'pack':return stickerPanel(k||"speedy");
+    case 'packMine':return showPacks();
+    case 'addStickers':{
+      const pack=$('#pack-name').value.trim();
+      if(!pack)throw Error('Введите название набора');
+      return pick('image/png,image/jpeg',true,async files=>{
+        if(files.length>10||files.some(f=>f.size>1024*1024))throw Error('До 10 картинок по 1 МБ');
+        for(const file of files)await request('pack_add',{pack,items:[await encodeFile(file)]});
+        await showPacks();
+      });
+    }
+    case 'useSticker':await request('pack_send',{key:chosen,pack:b.dataset.pack,index:Number(k)});closeModal();return refresh(true);
+    case 'collectSticker':await request('pack_save',{key:chosen,id:b.closest('[data-post]').dataset.post,index:Number(k)});return showPacks();
+    case 'react':await request('react',{key:chosen,id:b.closest('[data-post]').dataset.post,value:k});closeModal();return refresh(true);
+    case 'copyText':case 'mention':case 'reply':{
+      const m=messageById(b.closest('[data-post]').dataset.post);
+      if(!m)return;
+      if(act==='copyText'){
+        const selected=window.getSelection()?.toString();
+        await navigator.clipboard.writeText(selected&&m.text.includes(selected)?selected:m.text);toast('Скопировано');return;
+      }
+      const person=m.from===data.me.login?data.me.name:[...data.contacts,...data.chats].find(c=>c.key===m.from)?.name||current().name;
+      const prefix=act==='mention'?'@'+person+' ':'❯ '+person+' · '+(m.text.split('\n')[0].slice(0,140)||'Вложение')+'\n';
+      closeModal();
+      const f=$('#message');f.value=prefix+f.value;drafts.set(chosen,f.value);resizeMessage();f.focus();f.setSelectionRange(f.value.length,f.value.length);return;
+    }
+    case 'gallery':return gallery(k||'image',Number(b.dataset.offset||0));
+    case 'savePreview':{
+      const url=await fileUrl(b.dataset.post,Number(k));if(!url)return;
+      const a=document.createElement('a');a.href=url;a.download=b.dataset.name;a.click();return;
+    }
     case 'sticker':await request('sticker',{key:chosen,id:k});closeModal();await refresh();$('.history').scrollTop=$('.history').scrollHeight;return;
     case 'photo':return pick('image/jpeg,image/png',false,files=>setPhoto(files[0]));
     case 'removePhoto':return setPhoto(null);
@@ -654,7 +844,19 @@ async function action(act,b){
       b.title=isHidden?'Скрыть':'Показать';b.setAttribute('aria-label',b.title);return;
     }
     case 'changeMode':pending={};return auth('welcome');
-    case 'byId':return select((await request('open_id',{id:query.trim()})).key);
+    case 'private':return panel('Приватный чат','<p class="hint">Только в сети. Напрямую участники видят IP друг друга. Для приёма прямых соединений их нужно разрешить в настройках маршрута. Прокси и Tor работают на шлюзе.</p>'+[1,3,4].map((n,i)=>'<button class="row" data-a="startLive" data-key="'+n+'">'+['Напрямую','Через три прокси','Прокси + Tor'][i]+'</button>').join(''),'info');
+    case 'startLive':await request('private_chat',{key:chosen,route:Number(k)});closeModal();return readLive();
+    case 'acceptLive':await request('call_answer',{id:liveId});return readLive();
+    case 'language':return panel('Язык',languages.map((name,i)=>'<button class="row" data-a="setLang" data-key="'+i+'">'+name+'</button>').join(''),'settings');
+    case 'setLang':await request('language',{language:Number(k)});closeModal();previous='';await refresh(true);show('settings');return;
+    case 'wallet':return walletPanel();
+    case 'pay':return walletPanel(current().id);
+    case 'syncWallet':return bank('sync');
+    case 'homeWallet':return bank('home');
+    case 'cancelQuote':return bank('cancel');
+    case 'recoverWallet':return panel('Доступ к остатку XMR',form('restore',pass('recovery','Секретный ключ удалённого аккаунта Nexora')+'<p class="hint">Не вводите seed-фразу Monero.</p>'+primary('Открыть кошелёк')));
+    case 'byId':return findPerson(query.trim());
+    case 'found':return findPerson(k);
     case 'myId':
       try{await navigator.clipboard.writeText(data.me.id);toast('Ваш ID скопирован')}
       catch{show('profile')}return;
@@ -669,6 +871,14 @@ async function action(act,b){
       if(act==='forgot')termsAccepted=false;
       const login=pending.login||'';pending={};return auth(act,login);
     }
+    case 'accounts':return panel('Аккаунты',row('addAccount','group','Добавить аккаунт')+row('pinDevice','lock','Локальный пароль')+row('lockDevice','shield','Заблокировать')+accountButtons(data.accounts),'menu');
+    case 'switch':{
+      const locked=(data?.accounts||accounts).find(a=>a[0]===k)?.[1];
+      if(!locked)return switchUser(k);
+      return panel('Войти',form('unlock','<input type="hidden" name="login" value="'+esc(k)+'">'+pass('pin','Локальный пароль')+primary('Войти')));
+    }
+    case 'pinDevice':return panel('Локальный пароль',form('device_pin',pass()+field('pin','Новый пароль','От 6 символов','lock','password','','maxlength="128" data-optional')+'<p class="hint">Защищает этот аккаунт на устройстве. Пустое поле отключит пароль.</p>'+primary('Сохранить')));
+    case 'lockDevice':case 'addAccount':await request('lock');clear();return;
     case 'logout':return logout();
     case 'dismiss':return closeModal();
     case 'return':return show(modal.dataset.back);
@@ -694,7 +904,7 @@ async function action(act,b){
       const result=await request('restore_history',{key:chosen});
       closeModal();toast('Добавлено сообщений — '+result.added);return refresh();
     }
-    case 'pinned':case 'archived':case 'blocked':
+    case 'muted':case 'pinned':case 'archived':case 'blocked':
       await request('flag',{key:chosen,field:act,value:!current()[act]});
       closeModal();if(act==='archived')return select('');
       return refresh();
@@ -725,6 +935,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('keydown',e=>{
   if(modal.open)return;
+  if(e.key==='Escape'&&quick){cancelQuick();return}
   if(e.key==='Enter'&&e.target.matches('.search input')&&$('.chats [data-a="byId"]')){
     e.preventDefault();$('.chats [data-a="byId"]').click();return;
   }
@@ -743,6 +954,7 @@ document.addEventListener('keydown',e=>{
 async function boot(){
   if(deviceHeader['X-Device']){
     const saved=await request('resume');
+    accounts=saved.accounts||[];
     if(saved.token){activeMode=saved.mode;offerNearby=!!saved.share;return signed(saved)}
   }else{
     let saved;
@@ -752,3 +964,47 @@ async function boot(){
   welcome();
 }
 boot().catch(err=>{welcome();toast(err.message)});
+
+
+function isOwner(c){return c?.room?.users[0]===data.me.login}
+function chatMarks(c){
+  const type=c.room?(c.room.channel?'channel':'group'):c.key==='#saved'?'save':'chat';
+  return icon(type,15)+(isOwner(c)?'<i class="admin-mark" title="Администратор" aria-label="Администратор">'+icon('shield',14)+'</i>':'')+
+    (c.muted?'<i class="muted-mark" title="Без звука" aria-label="Без звука"><svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" fill="none" stroke-width="2"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></svg></i>':'');
+}
+function communityRows(c){
+  const tile=(a,i,label)=>'<button type="button" data-a="'+a+'">'+icon(i,21)+'<span>'+label+'</span></button>';
+  const existing=data.chats.some(t=>t.key===c.key);
+  const canCall=c.key.startsWith('peer:')&&!c.blocked;
+  const actions='<div class="profile-actions">'+tile('dismiss','chat','Чат')+
+    (existing?tile('muted','clock',c.muted?'Вкл. звук':'Без звука'):'')+
+    (canCall?tile('audioCall','phone','Звонок'):'')+tile('gallery','photo','Медиа')+'</div>';
+  if(!existing||!c.room)return actions;
+  return actions+'<div class="setting-card">'+
+    (isOwner(c)?row('roomLink','link','Ссылка для приглашения'):'')+
+    row('leave','logout',isOwner(c)?'Закрыть для всех':c.room.channel?'Отписаться':'Покинуть группу')+'</div>';
+}
+function joinPanel(link){
+  panel('Вступить или подписаться',form('join',field('link','Ссылка-приглашение','nexora://join/…','link','text',link,'maxlength="200"')+
+    '<p class="hint">Ваш идентификатор получит владелец. Перед отправкой проверьте ссылку. Для сетевого чата нужны проверенные контакты его участников.</p>'+primary('Вступить по ссылке')),'new');
+}
+function messageText(text){
+  return text.split(/(nexora:\/\/join\/m1-[a-f0-9]{32}\/(?:net)?room:[a-f0-9-]{36}\/[a-f0-9-]{36})/g).map((v,i)=>i%2?
+    `<button type="button" class="invite-chip" data-a="joinLink" data-key="${esc(v)}">${icon('link',16)} Приглашение в чат</button>`:esc(v)).join('');
+}
+function privacyPanel(){
+  const option=(key,name)=>`<label class="pref"><span>${name}</span><input type="checkbox" name="${key}" ${data.privacy?.[key]?'checked':''}></label>`;
+  const blocked=data.chats.filter(c=>c.blocked);
+  return panel('Конфиденциальность',form('privacy',
+    '<h3>Мой профиль</h3><div class="setting-card">'+option('hide_avatar','Скрыть фотографию')+option('hide_name','Скрыть имя и поиск по тегу')+'</div>'+
+    '<p class="hint">ID останется видимым. Уже сохранённые контакты не изменятся.</p><h3>Приглашения и звонки</h3><div class="setting-card">'+
+    option('deny_groups','Запретить добавление в группы')+option('deny_channels','Запретить добавление в каналы')+
+    (option('allow_calls','Принимать звонки от контактов'))+'</div>'+primary('Сохранить'))+
+    '<h3>Заблокированы · '+blocked.length+'</h3>'+blocked.map(c=>`<button class="row" data-a="unblock" data-key="${esc(c.key)}">${avatar(c)}<span>${esc(c.name)}</span><small>Разблокировать</small></button>`).join(''),'settings');
+}
+function sessionsPanel(){
+  const sessions=data.bank?.sessions;
+  const entries=sessions?.length?sessions:[{current:true,platform:deviceHeader['X-Device']?'Android':'Этот клиент'}];
+  panel('Активные сессии','<div class="setting-card">'+entries.map(s=>`<div class="session">${icon(s.current?'shield':'user')}<span><b>${esc(s.platform)}</b><small>${s.current?'Это устройство':'В сети · '+time(s.seen)}</small></span></div>`).join('')+
+    '</div><p class="hint">'+(sessions?.length?'Показаны клиенты, подключавшиеся к шлюзу за последние две минуты.':'Список других устройств сейчас недоступен.')+'</p>','settings');
+}
