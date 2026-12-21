@@ -29,3 +29,10 @@ __pycache__/
 Thumbs.db
 desktop.ini
 .idea/workspace.xml
+
+/finish_app/
+/.nexora-stage-*/
+/.nexora-backup-*/
+/.nexora-previous/
+/.nexora-release.lock
+/.nexora-archive-*/

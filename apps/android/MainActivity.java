@@ -58,6 +58,8 @@ public final class MainActivity extends Activity {
     private static String device;
     static native boolean nativeActive();
     static native int nativeInbox();
+    static native long nativeNoticeTicket();
+    static native int nativeNoticeUnit(int index);
     static native void nativeBackground(boolean running);
     static native void nativeReconnect();
     static native void nativeLogout();
@@ -65,10 +67,58 @@ public final class MainActivity extends Activity {
     static boolean visible;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean asked;
+    private boolean explaining;
+    private void appPermissions() {
+        try {
+            startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:" + getPackageName())));
+        } catch (RuntimeException unavailable) {
+            android.widget.Toast.makeText(this,"Настройки Android → Приложения → Nexora → Разрешения",android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    void explainPermissions(String reason, String[] permissions, int code,
+                            java.util.function.BooleanSupplier valid, Runnable decline) {
+        if (closed || isFinishing() || !visible || explaining || !valid.getAsBoolean()) { decline.run(); return; }
+        android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
+        boolean denied=false;
+        for(String p:permissions) {
+            if(checkSelfPermission(p)!=PackageManager.PERMISSION_GRANTED && prefs.getBoolean("asked:"+p,false)) denied=true;
+        }
+        final boolean settings=denied;
+        explaining=true;
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(settings ? "Разрешения Nexora" : "Разрешить доступ?")
+            .setMessage(reason+" Без разрешения обычная переписка останется доступной."+
+                        (settings?" Разрешения можно изменить в настройках Android.":""))
+            .setPositiveButton(settings?"Настройки":"Продолжить",(dialog,which)->{
+                if(!valid.getAsBoolean() || !visible || closed){decline.run();return;}
+                if(settings){decline.run();appPermissions();return;}
+                android.content.SharedPreferences.Editor edit=prefs.edit();
+                for(String p:permissions)if(checkSelfPermission(p)!=PackageManager.PERMISSION_GRANTED)edit.putBoolean("asked:"+p,true);
+                edit.apply();
+                requestPermissions(permissions,code);
+            })
+            .setNegativeButton("Позже",(dialog,which)->decline.run())
+            .setOnCancelListener(dialog->decline.run())
+            .setOnDismissListener(dialog->explaining=false).show();
+    }
+
     private final Runnable monitor = new Runnable() {
         @Override public void run() {
             if (closed) return;
-            if (port > 0 && nativeActive() && !InboxService.running) {
+            boolean active = port > 0 && nativeActive();
+            if (active && !asked && !explaining && visible && android.os.Build.VERSION.SDK_INT >= 33) {
+                asked = true;
+                android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+                if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        && !prefs.getBoolean("askedNotifications", false)) {
+                    prefs.edit().putBoolean("askedNotifications", true).apply();
+                    explainPermissions("Уведомления сообщат о новых сообщениях, когда Nexora свёрнута. Включить их позже можно в настройках Android.",
+                        new String[]{android.Manifest.permission.POST_NOTIFICATIONS},10,MainActivity::nativeActive,()->{});
+                }
+            }
+            if (active && !InboxService.running) {
                 try {
                     startForegroundService(new android.content.Intent(MainActivity.this, InboxService.class));
                 } catch (RuntimeException unavailable) {
@@ -103,6 +153,10 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::navigateBack);
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         TextView loading = new TextView(this);
         loading.setText("Запуск Nexora…");
@@ -124,7 +178,7 @@ public final class MainActivity extends Activity {
                         runOnUiThread(() -> { if (!closed) open(device); });
                         return;
                     }
-                    System.loadLibrary("messenger");
+                    System.loadLibrary("nexora");
                     try { prepareVault(); }
                     catch (Exception unavailable) {
                         runOnUiThread(() -> android.widget.Toast.makeText(this,
@@ -174,7 +228,16 @@ public final class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(false);
         page.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest request) {
-                return !request.getUrl().toString().startsWith(origin+"/");
+                String uri=request.getUrl().toString();
+                if (request.isForMainFrame() && request.hasGesture() && w.getUrl()!=null
+                        && w.getUrl().startsWith(origin+"/") && uri.matches("nexora-share://id/m1-[0-9a-f]{32}")) {
+                    android.content.Intent send=new android.content.Intent(android.content.Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(android.content.Intent.EXTRA_TEXT,request.getUrl().getLastPathSegment());
+                    startActivity(android.content.Intent.createChooser(send,"Мой ID в Nexora"));
+                    return true;
+                }
+                return !uri.startsWith(origin+"/");
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest request) {
                 if(request.getUrl().toString().startsWith(origin+"/"))return null;
@@ -203,14 +266,37 @@ public final class MainActivity extends Activity {
                     else if(r.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE))permissions.add(android.Manifest.permission.CAMERA);
                     else { request.deny();return; }
                 }
+                if (permissions.isEmpty() || !visible || !nativeActive()) { request.deny(); return; }
+                if(permissions.stream().allMatch(p->checkSelfPermission(p)==PackageManager.PERMISSION_GRANTED)){
+                    request.grant(request.getResources());return;
+                }
                 pending=request;
-                requestPermissions(permissions.toArray(new String[0]), 8);
+                boolean video=permissions.contains(android.Manifest.permission.CAMERA);
+                explainPermissions(video?"Для видео Nexora нужны камера и микрофон.":"Для записи голоса и звонков нужен микрофон.",
+                    permissions.toArray(new String[0]),8,()->pending==request && nativeActive(),
+                    ()->{if(pending==request){pending=null;request.deny();}});
             }
             @Override public void onPermissionRequestCanceled(PermissionRequest request) {
                 if(pending==request) pending=null;
             }
         });
-        setContentView(page);
+        if (android.os.Build.VERSION.SDK_INT >= 35) {
+            // Edge-to-edge windows keep their full size when the keyboard opens.
+            android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+            frame.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets edges = insets.getInsets(
+                    android.view.WindowInsets.Type.systemBars()
+                    | android.view.WindowInsets.Type.ime()
+                    | android.view.WindowInsets.Type.displayCutout());
+                view.setPadding(edges.left, edges.top, edges.right, edges.bottom);
+                return android.view.WindowInsets.CONSUMED;
+            });
+            frame.addView(page);
+            setContentView(frame);
+            frame.requestApplyInsets();
+        } else {
+            setContentView(page);
+        }
         page.loadUrl(origin+"/#device="+token);
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants) {
@@ -218,24 +304,65 @@ public final class MainActivity extends Activity {
         if(nearby!=null && nearby.result(code))return;
         if(code!=8 || pending==null)return;
         PermissionRequest request=pending;pending=null;
-        if(grants.length!=request.getResources().length){request.deny();return;}
+        if(closed || !nativeActive() || grants.length!=request.getResources().length){request.deny();return;}
         for(int grant:grants)if(grant!=PackageManager.PERMISSION_GRANTED){request.deny();return;}
         request.grant(request.getResources());
     }
+    private boolean backPending;
+
+    private void navigateBack() {
+        if (closed || backPending) return;
+        WebView current = page;
+        if (current == null) {
+            moveTaskToBack(true);
+            return;
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 30 && current.getRootWindowInsets() != null
+                && current.getRootWindowInsets().isVisible(android.view.WindowInsets.Type.ime())) {
+            android.view.WindowInsetsController controller = current.getWindowInsetsController();
+            if (controller != null) {
+                controller.hide(android.view.WindowInsets.Type.ime());
+                return;
+            }
+        }
+        backPending = true;
+        current.evaluateJavascript("window.nexoraBack?.() === true", result -> {
+            backPending = false;
+            if (!closed && current == page && !"true".equals(result)) moveTaskToBack(true);
+        });
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        navigateBack();
+    }
+
+    private long noticeTicket;
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        noticeTicket = intent.getLongExtra("nexora.notice", 0);
+    }
+
     @Override protected void onResume() {
         super.onResume();
         visible=true;
         InboxService.clearAlerts(this);
-        handler.post(monitor);
-        if (!asked && android.os.Build.VERSION.SDK_INT >= 33 &&
-                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            asked=true;
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 10);
+        final long ticket = noticeTicket;
+        noticeTicket = 0;
+        if (ticket > 0 && page != null) {
+            page.post(() -> {
+                if (visible && !closed && page != null && nativeActive()
+                        && !getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) {
+                    page.evaluateJavascript("window.nexoraNotice?.('" + ticket + "')", null);
+                }
+            });
         }
+        handler.post(monitor);
     }
     @Override protected void onPause() {
         handler.removeCallbacks(monitor);
         visible=false;
+        if(page!=null)page.evaluateJavascript("window.concealKeys?.()",null);
         super.onPause();
     }
     @Override protected void onStart() {

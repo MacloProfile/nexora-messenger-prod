@@ -48,6 +48,9 @@ pub fn fonts(ctx: &Context) {
             [
                 "C:/Windows/Fonts/segoeui.ttf",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+                "/usr/share/fonts/noto/NotoSans-Regular.ttf",
             ],
         ),
         (
@@ -56,6 +59,9 @@ pub fn fonts(ctx: &Context) {
             [
                 "C:/Windows/Fonts/seguisb.ttf",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+                "/usr/share/fonts/noto/NotoSans-Bold.ttf",
             ],
         ),
         (
@@ -64,6 +70,9 @@ pub fn fonts(ctx: &Context) {
             [
                 "C:/Windows/Fonts/segmdl2.ttf",
                 "C:/Windows/Fonts/SegoeIcons.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf",
             ],
         ),
     ] {
@@ -77,6 +86,10 @@ pub fn fonts(ctx: &Context) {
     }
     ctx.set_fonts(def);
     ctx.options_mut(|o| o.zoom_with_keyboard = false);
+    // Different actions legitimately share a slot across frames (e.g. new
+    // chat vs clear search). Keep same-frame ID clash detection intact.
+    #[cfg(debug_assertions)]
+    ctx.all_styles_mut(|style| style.debug.warn_if_rect_changes_id = false);
 }
 
 pub fn rgb(n: u32) -> Color32 {
@@ -95,7 +108,89 @@ pub fn font(size: f32, bold: bool) -> FontId {
         FontId::proportional(size)
     }
 }
+pub const MATERIAL_ICONS: [&str; 6] = ["photo", "film", "wave", "round", "link", FOLDER];
 pub fn icon(ui: &Ui, p: Pos2, i: &str, size: f32, c: Color32) {
+    if matches!(i, "photo" | "film" | "wave" | "round" | "link" | HIDE) {
+        let k = size / 24.;
+        let at = |x, y| p + vec2(x, y) * k;
+        let pen = Stroke::new((k * 1.9).max(1.3), c);
+        let paint = ui.painter();
+        let path = |pts: &[(f32, f32)]| {
+            paint.add(Shape::line(
+                pts.iter().map(|&(x, y)| at(x, y)).collect(),
+                pen,
+            ));
+        };
+        match i {
+            HIDE => {
+                path(&[
+                    (-10., 0.),
+                    (-6., -5.),
+                    (0., -7.),
+                    (6., -5.),
+                    (10., 0.),
+                    (6., 5.),
+                    (0., 7.),
+                    (-6., 5.),
+                    (-10., 0.),
+                ]);
+                paint.circle_stroke(p, 3. * k, pen);
+                path(&[(-10., -10.), (10., 10.)]);
+            }
+            "wave" => {
+                for (x, h) in [(-9., 3.), (-4.5, 7.), (0., 10.), (4.5, 5.), (9., 3.)] {
+                    path(&[(x, -h), (x, h)]);
+                }
+            }
+            "photo" => {
+                paint.rect_stroke(
+                    Rect::from_min_max(at(-10., -9.), at(10., 9.)),
+                    2,
+                    pen,
+                    StrokeKind::Middle,
+                );
+                paint.circle_filled(at(4., -4.), k * 1.7, c);
+                path(&[(-10., 6.), (-4., -1.), (2., 5.), (6., 2.), (10., 6.)]);
+            }
+            "link" => {
+                path(&[
+                    (-3., -4.),
+                    (2., -9.),
+                    (7., -9.),
+                    (10., -6.),
+                    (10., -2.),
+                    (5., 3.),
+                ]);
+                path(&[
+                    (3., 4.),
+                    (-2., 9.),
+                    (-7., 9.),
+                    (-10., 6.),
+                    (-10., 2.),
+                    (-5., -3.),
+                ]);
+                path(&[(-4., 4.), (4., -4.)]);
+            }
+            _ => {
+                if i == "film" {
+                    paint.rect_stroke(
+                        Rect::from_min_max(at(-11., -8.), at(11., 8.)),
+                        2,
+                        pen,
+                        StrokeKind::Middle,
+                    );
+                } else {
+                    paint.circle_stroke(p, 10. * k, pen);
+                }
+                paint.add(Shape::convex_polygon(
+                    vec![at(-2.5, -4.), at(4., 0.), at(-2.5, 4.)],
+                    c,
+                    Stroke::NONE,
+                ));
+            }
+        }
+        return;
+    }
     if matches!(i, FOLDER | SAVE | ARCHIVE) {
         let xy = |x, y| p + vec2(x, y) * (size / 24.);
         let stroke = Stroke::new(1.7f32, c);
@@ -208,9 +303,12 @@ pub fn tap(ui: &Ui, r: Rect, id: impl Hash) -> Response {
         .on_hover_cursor(CursorIcon::PointingHand)
 }
 pub fn child(ui: &mut Ui, r: Rect, id: impl Hash) -> Ui {
+    // Keep auto-generated row IDs independent of optional siblings (e.g. the
+    // filtered chat list). Preserve the parent namespace used by id_salt.
+    let stable_id = ui.id().with(Id::new(id));
     let mut sub = ui.new_child(
         UiBuilder::new()
-            .id_salt(id)
+            .id(stable_id)
             .max_rect(r)
             .layout(Layout::top_down(Align::Min)),
     );
@@ -243,12 +341,21 @@ pub struct Palette {
     pub dim: Color32,
     pub blue: Color32,
     pub border: Color32,
+    pub field_edge: Color32,
     pub accent: Color32,
     pub outgoing: Color32,
+    pub selected: Color32,
+    pub selected_text: Color32,
+    pub selected_dim: Color32,
+    pub warning: Color32,
     pub red: Color32,
     pub en: bool,
     pub language: u8,
 }
+const AVATARS: [u32; 7] = [
+    0x658add, 0xe37b55, 0x49af95, 0xb17bd9, 0xe26889, 0x439dd3, 0x879a50,
+];
+const INITIALS: u32 = 0x050e17;
 impl Palette {
     pub fn new(light: bool, en: bool) -> Self {
         let shade = |dark, day| rgb(if light { day } else { dark });
@@ -259,18 +366,23 @@ impl Palette {
             input: shade(0x242f3d, 0xeff4f8),
             hover: shade(0x202d3a, 0xeaf3fa),
             text: shade(0xf1f6fc, 0x192735),
-            dim: shade(0x95aabe, 0x657f93),
+            dim: shade(0x95aabe, 0x50687b),
             blue: shade(0x70baff, 0x15619a),
+            field_edge: shade(0x7892ac, 0x687d90),
             border: shade(0x2b3b4a, 0xc3d3e2),
             accent: shade(0x2b5278, 0x226599),
             outgoing: shade(0x2b5278, 0xd8ebff),
+            selected: shade(0x2b5278, 0xd8ebff),
+            selected_text: shade(0xf2f6ff, 0x142639),
+            selected_dim: shade(0xd5e6f4, 0x364e62),
+            warning: shade(0xffcc88, 0x754405),
             red: shade(0xff8989, 0xca3d4c),
             en,
             language: u8::from(en),
         }
     }
     pub fn tr<'a>(self, ru: &'a str, en: &'a str) -> &'a str {
-        if self.language >= 2
+        if self.language >= 1
             && let Some(s) = translated(ru, self.language)
         {
             return s;
@@ -278,6 +390,7 @@ impl Palette {
         if self.en { en } else { ru }
     }
     pub fn button(self, ui: &Ui, r: Rect, s: &str) -> bool {
+        let s = self.tr(s, s);
         let a = tap(ui, r, ("btn", s));
         let hover = hover_progress(ui, &a);
         let shade = if a.is_pointer_button_down_on() {
@@ -287,10 +400,22 @@ impl Palette {
         };
         fill(ui, r, 11, shade);
         center(ui, r, s, 16., Color32::WHITE, true);
+        a.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), s));
+        if a.has_focus() {
+            ui.painter().rect_stroke(
+                r.shrink(2.),
+                9,
+                Stroke::new(2_f32, Color32::WHITE),
+                StrokeKind::Inside,
+            );
+        }
         a.clicked()
     }
     pub fn link(self, ui: &Ui, r: Rect, s: &str) -> bool {
-        let a = tap(ui, r, ("link", s));
+        self.link_id(ui, r, s, s)
+    }
+    pub fn link_id(self, ui: &Ui, r: Rect, s: &str, id: impl Hash) -> bool {
+        let a = tap(ui, r, ("link", id));
         center(
             ui,
             r,
@@ -299,10 +424,29 @@ impl Palette {
             if a.hovered() { self.text } else { self.blue },
             true,
         );
+        a.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), s));
+        if a.has_focus() {
+            ui.painter().rect_stroke(
+                r.shrink(2.),
+                9,
+                Stroke::new(2_f32, self.blue),
+                StrokeKind::Inside,
+            );
+        }
         a.clicked()
     }
     pub fn tool(self, ui: &Ui, r: Rect, i: &str, tip: &str) -> bool {
+        let tip = self.tr(tip, tip);
         let a = tap(ui, r, ("tool", tip));
+        a.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), tip));
+        if a.has_focus() {
+            ui.painter().rect_stroke(
+                r.shrink(2.),
+                12,
+                Stroke::new(2_f32, self.blue),
+                StrokeKind::Inside,
+            );
+        }
         let hover = hover_progress(ui, &a);
         if hover > 0. {
             fill(ui, r, 20, self.hover.gamma_multiply(hover));
@@ -317,14 +461,25 @@ impl Palette {
         a.on_hover_text(tip).clicked()
     }
     pub fn tile(self, ui: &Ui, r: Rect, i: &str, label: &str) -> bool {
+        let label = self.tr(label, label);
         let a = tap(ui, r, ("tile", i, label));
         let hover = hover_progress(ui, &a);
         fill(ui, r, 11, self.input.lerp_to_gamma(self.blue, hover * 0.15));
         icon(ui, r.center() - vec2(0., 10.), i, 20., self.blue);
         center(ui, r.translate(vec2(0., 13.)), label, 12.5, self.text, true);
+        a.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
+        if a.has_focus() {
+            ui.painter().rect_stroke(
+                r.shrink(2.),
+                9,
+                Stroke::new(2_f32, self.blue),
+                StrokeKind::Inside,
+            );
+        }
         a.clicked()
     }
     pub fn row(self, ui: &Ui, r: Rect, i: &str, label: &str, value: &str) -> bool {
+        let label = self.tr(label, label);
         let a = tap(ui, r, ("row", label));
         let hover = hover_progress(ui, &a);
         if hover > 0. {
@@ -378,6 +533,15 @@ impl Palette {
                 self.blue,
             );
         }
+        a.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
+        if a.has_focus() {
+            ui.painter().rect_stroke(
+                r.shrink(2.),
+                9,
+                Stroke::new(2_f32, self.blue),
+                StrokeKind::Inside,
+            );
+        }
         a.clicked()
     }
     pub fn field(
@@ -394,13 +558,13 @@ impl Palette {
         let search = i == SEARCH;
         let radius = if search { 22 } else { 10 };
         fill(ui, r, radius, if search { self.input } else { self.panel });
-        if !search || focused {
+        {
             ui.painter().rect_stroke(
                 r,
                 radius,
                 Stroke::new(
-                    if focused { 1.6f32 } else { 1.0f32 },
-                    if focused { self.blue } else { self.border },
+                    if focused { 2.0f32 } else { 1.0f32 },
+                    if focused { self.blue } else { self.field_edge },
                 ),
                 StrokeKind::Inside,
             );
@@ -470,9 +634,6 @@ impl Palette {
         res
     }
     pub fn avatar(self, ui: &Ui, p: Pos2, d: f32, title: &str, key: &str) {
-        let colors = [
-            0x658add, 0xe37b55, 0x49af95, 0xb17bd9, 0xe26889, 0x439dd3, 0x879a50,
-        ];
         let k = key
             .bytes()
             .fold(0usize, |x, b| x.wrapping_mul(31).wrapping_add(b as usize));
@@ -486,7 +647,7 @@ impl Palette {
         } else if special.is_some() {
             self.accent
         } else {
-            rgb(colors[k % colors.len()])
+            rgb(AVATARS[k % AVATARS.len()])
         };
         ui.painter().circle_filled(p, d / 2., c);
         if let Some(i) = special {
@@ -503,7 +664,7 @@ impl Palette {
                 Rect::from_center_size(p, vec2(d, d)),
                 &initials,
                 d * 0.37,
-                Color32::WHITE,
+                rgb(INITIALS),
                 true,
             );
         }
@@ -511,122 +672,138 @@ impl Palette {
 }
 
 fn translated(ru: &str, lang: u8) -> Option<&'static str> {
-    let phrases = match ru {
-        "Настройки" => ["Ajustes", "Einstellungen", "Налаштування"],
-        "Мой профиль" => ["Mi perfil", "Mein Profil", "Мій профіль"],
-        "Аккаунты" => ["Cuentas", "Konten", "Облікові записи"],
-        "Добавить аккаунт" => [
-            "Añadir cuenta",
-            "Konto hinzufügen",
-            "Додати обліковий запис",
-        ],
-        "Локальный пароль" => {
-            ["Contraseña local", "Lokales Passwort", "Локальний пароль"]
-        }
-        "Пароль аккаунта" => {
-            ["Contraseña", "Kontopasswort", "Пароль облікового запису"]
-        }
-        "Язык" => ["Idioma", "Sprache", "Мова"],
-        "Создать группу" => ["Nuevo grupo", "Neue Gruppe", "Створити групу"],
-        "Создать канал" => ["Nuevo canal", "Neuer Kanal", "Створити канал"],
-        "Контакты" => ["Contactos", "Kontakte", "Контакти"],
-        "Новый чат" => ["Nuevo chat", "Neuer Chat", "Новий чат"],
-        "Избранное" => ["Guardados", "Gespeichertes", "Збережене"],
-        "Кошелёк Monero" => ["Monedero Monero", "Monero-Wallet", "Гаманець Monero"],
-        "Ночной режим" => ["Modo noche", "Nachtmodus", "Нічний режим"],
-        "Тёмная тема" => ["Modo oscuro", "Dunkles Design", "Темна тема"],
-        "Светлая тема" => ["Modo claro", "Helles Design", "Світла тема"],
-        "Выйти из аккаунта" => ["Cerrar sesión", "Abmelden", "Вийти"],
-        "Выйти" => ["Cerrar sesión", "Abmelden", "Вийти"],
-        "Маршрут" => ["Ruta", "Route", "Маршрут"],
-        "Маршрут сообщений" => [
-            "Ruta de mensajes",
-            "Nachrichtenroute",
-            "Маршрут повідомлень",
-        ],
-        "Личный прокси" => ["Proxy personal", "Eigener Proxy", "Власний проксі"],
-        "Оформление" => ["Apariencia", "Darstellung", "Оформлення"],
-        "Безопасность" => ["Seguridad", "Sicherheit", "Безпека"],
-        "Конфиденциальность" => ["Privacidad", "Datenschutz", "Конфіденційність"],
-        "О себе" => ["Acerca de mí", "Über mich", "Про себе"],
-        "Имя" => ["Nombre", "Name", "Ім’я"],
-        "Сохранить" => ["Guardar", "Speichern", "Зберегти"],
-        "Отменить" => ["Cancelar", "Abbrechen", "Скасувати"],
-        "Закрыть" => ["Cerrar", "Schließen", "Закрити"],
-        "Назад" => ["Atrás", "Zurück", "Назад"],
-        "Поиск" => ["Buscar", "Suchen", "Пошук"],
-        "Поиск или ID" => ["Buscar o ID", "Suche oder ID", "Пошук або ID"],
-        "Поиск по сообщениям" => {
-            ["Buscar mensajes", "Nachrichten suchen", "Пошук повідомлень"]
-        }
-        "Написать сообщение…" => [
-            "Escribe un mensaje…",
-            "Nachricht schreiben…",
-            "Написати повідомлення…",
-        ],
-        "Напишите первое сообщение" => [
-            "Escribe el primer mensaje",
-            "Erste Nachricht senden",
-            "Напишіть перше повідомлення",
-        ],
-        "Ничего не найдено" => {
-            ["Sin resultados", "Keine Treffer", "Нічого не знайдено"]
-        }
-        "Ответить" => ["Responder", "Antworten", "Відповісти"],
-        "Упомянуть" => ["Mencionar", "Erwähnen", "Згадати"],
-        "Копировать" => ["Copiar", "Kopieren", "Копіювати"],
-        "Копировать текст" => ["Copiar texto", "Text kopieren", "Копіювати текст"],
-        "Удалить у себя" => ["Eliminar para mí", "Für mich löschen", "Видалити в мене"],
-        "Закрепить" => ["Fijar", "Anheften", "Закріпити"],
-        "Открепить" => ["Desfijar", "Loslösen", "Відкріпити"],
-        "Заблокировать" => ["Bloquear", "Blockieren", "Заблокувати"],
-        "Разблокировать" => ["Desbloquear", "Freigeben", "Розблокувати"],
-        "Стикеры" => ["Pegatinas", "Sticker", "Наліпки"],
-        "Мои стикеры" => ["Mis pegatinas", "Meine Sticker", "Мої наліпки"],
-        "Медиа" => ["Multimedia", "Medien", "Медіа"],
-        "Медиа в чате" => ["Multimedia", "Chatmedien", "Медіа в чаті"],
-        "Приватный чат" => ["Chat privado", "Privater Chat", "Приватний чат"],
-        "Принять приглашение" => {
-            ["Aceptar invitación", "Annehmen", "Прийняти запрошення"]
-        }
-        "Напрямую" => ["Directo", "Direkt", "Напряму"],
-        "Через 3 прокси" => ["Tres proxies", "Drei Proxys", "Через 3 проксі"],
-        "Прокси + Tor" => ["Proxy + Tor", "Proxy + Tor", "Проксі + Tor"],
-        "О чате" => ["Info del chat", "Chat-Info", "Про чат"],
-        "Автоудаление" => ["Autoeliminación", "Auto-Löschung", "Автовидалення"],
-        "В архив" => ["Archivar", "Archivieren", "В архів"],
-        "Вернуть из архива" => ["Desarchivar", "Dearchivieren", "З архіву"],
-        "Архив" => ["Archivo", "Archiv", "Архів"],
-        "Все" => ["Todos", "Alle", "Усі"],
-        "Непрочитанные" => ["Sin leer", "Ungelesen", "Непрочитані"],
-        "Отправить" => ["Enviar", "Senden", "Надіслати"],
-        "Отправить XMR" => ["Enviar XMR", "XMR senden", "Надіслати XMR"],
-        "Проверить перевод" => {
-            ["Revisar envío", "Zahlung prüfen", "Перевірити переказ"]
-        }
-        "Сумма XMR" => ["Importe en XMR", "Betrag in XMR", "Сума XMR"],
-        "Обновить баланс" => [
-            "Actualizar saldo",
-            "Guthaben aktualisieren",
-            "Оновити баланс",
-        ],
-        "Подтвердите перевод" => [
-            "Confirmar pago",
-            "Zahlung bestätigen",
-            "Підтвердьте переказ",
-        ],
-        "Сменить пароль" => {
-            ["Cambiar contraseña", "Passwort ändern", "Змінити пароль"]
-        }
-        "История сообщений" => ["Historial", "Verlauf", "Історія повідомлень"],
-        "Условия и правила" => ["Condiciones", "Bedingungen", "Умови та правила"],
-        "Удаление аккаунта" => [
-            "Eliminar cuenta",
-            "Konto löschen",
-            "Видалення облікового запису",
-        ],
-        "Чат по коду" => ["Chat por código", "Chat per Code", "Чат за кодом"],
-        _ => return None,
+    use std::{collections::HashMap, sync::LazyLock};
+    static WORDS: LazyLock<HashMap<String, [String; 4]>> = LazyLock::new(|| {
+        serde_json::from_str(include_str!("../../web/ui/labels.json")).expect("UI labels")
+    });
+    if lang == 0 {
+        return None;
+    }
+    WORDS
+        .get(ru)?
+        .get(usize::from(lang - 1))
+        .map(String::as_str)
+}
+pub fn message_count(n: usize, lang: u8) -> String {
+    let many = (11..=14).contains(&(n % 100));
+    let one = if matches!(lang, 0 | 4) {
+        !many && n % 10 == 1
+    } else {
+        n == 1
     };
-    phrases.get(usize::from(lang.saturating_sub(2))).copied()
+    let word = if one {
+        "сообщение"
+    } else if !many && (2..=4).contains(&(n % 10)) {
+        "сообщения"
+    } else {
+        "сообщений"
+    };
+    format!("{n} {}", translated(word, lang).unwrap_or(word))
+}
+#[test]
+fn shared_plural_forms() {
+    for (n, word) in [
+        (1, "сообщение"),
+        (2, "сообщения"),
+        (5, "сообщений"),
+        (11, "сообщений"),
+        (21, "сообщение"),
+    ] {
+        assert_eq!(message_count(n, 0), format!("{n} {word}"));
+    }
+    assert_eq!(message_count(21, 1), "21 messages");
+    assert_eq!(message_count(11, 4), "11 повідомлень");
+}
+
+#[cfg(test)]
+pub(crate) fn contrast(a: Color32, b: Color32) -> f32 {
+    let light = |v: Color32| {
+        let [r, g, b, _] = v.to_array().map(|n| {
+            let v = f32::from(n) / 255.;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
+    };
+    let (a, b) = (light(a), light(b));
+    a.max(b) / a.min(b)
+}
+
+#[test]
+fn initials_and_field_edges_are_distinct() {
+    for v in AVATARS {
+        assert!(contrast(rgb(INITIALS), rgb(v)) >= 4.5);
+    }
+    for day in [true, false] {
+        let t = Palette::new(day, false);
+        for bg in [t.input, t.panel] {
+            assert!(contrast(t.field_edge, bg) >= 3.);
+            assert!(contrast(t.blue, bg) >= 3.);
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct Guide {
+    pub privacy: Vec<[String; 2]>,
+    pub help: Vec<[String; 2]>,
+}
+pub(crate) static GUIDE: std::sync::LazyLock<Guide> = std::sync::LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../site/guide.json")).expect("Local help")
+});
+pub(crate) fn help_topic(message: &str) -> Option<usize> {
+    let text = message.to_lowercase();
+    [
+        ["достав", "маршрут", "нет связи", "очеред", "отправить"],
+        [
+            "камер",
+            "микрофон",
+            "записать",
+            "записи",
+            "устройство занято",
+        ],
+        ["войти", "пароль", "логин", "вход в", "восстановить"],
+        ["перевод", "кошел", "xmr", "комисси", "баланс"],
+    ]
+    .iter()
+    .rposition(|words| words.iter().any(|w| text.contains(w)))
+}
+pub(crate) fn open_help(ui: &Ui, index: usize) {
+    ui.data_mut(|m| m.insert_temp(Id::new("context-guide"), index));
+    ui.ctx().request_repaint();
+}
+pub(crate) fn context_help(ui: &mut Ui) {
+    let key = Id::new("context-guide");
+    let Some(i) = ui.data(|m| m.get_temp::<usize>(key)) else {
+        return;
+    };
+    let Some([title, text]) = GUIDE.help.get(i) else {
+        return;
+    };
+    let close = ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape));
+    let response = Modal::new(key).show(ui.ctx(), |ui| {
+        ui.set_width(374.);
+        ui.heading(title.as_str());
+        ui.add_space(12.);
+        ui.label(RichText::new(text).size(16.));
+        ui.add_space(16.);
+        ui.add_sized([374., 42.], Button::new("Вернуться"))
+            .clicked()
+    });
+    if close || response.inner || response.should_close() {
+        ui.data_mut(|m| m.remove::<usize>(key));
+        ui.ctx().request_repaint();
+    }
+    ui.disable();
+}
+#[test]
+fn help_maps_to_static_topics() {
+    assert_eq!(help_topic("Камера недоступна"), Some(1));
+    assert_eq!(help_topic("Нет связи"), Some(0));
+    assert_eq!(help_topic("Повторите перевод"), Some(3));
+    assert_eq!(GUIDE.privacy.len(), 5);
+    assert_eq!(GUIDE.help.len(), 4);
 }

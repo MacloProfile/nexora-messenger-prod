@@ -150,7 +150,10 @@ final class Proximity implements Closeable {
             if (!permitted(s)) {
                 if (!prompting) {
                     prompting = true;
-                    owner.requestPermissions(permissions(s), REQUEST);
+                    owner.explainPermissions("Bluetooth нужен для поиска устройств рядом и пересылки зашифрованных сообщений."+
+                        (Build.VERSION.SDK_INT<31?" На этой версии Android поиск требует доступа к местоположению.":"")+
+                        (s.background?" Для фонового режима нужны уведомления.":""),
+                        permissions(s),REQUEST,()->current==s && !s.closed && foreground,()->{prompting=false;s.close();});
                 }
                 return;
             }

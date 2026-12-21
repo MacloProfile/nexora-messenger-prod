@@ -7,7 +7,7 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.*;
 
-// This service never receives an account credential, peer name or message body.
+// Only the explicitly enabled sender and media category can accompany a single alert.
 public final class InboxService extends Service {
     private static final String STATUS = "inbox-status", MESSAGES = "messages";
     private static final int SERVICE_ID = 73, MESSAGE_ID = 74;
@@ -42,13 +42,37 @@ public final class InboxService extends Service {
                 return;
             }
             int count = MainActivity.nativeInbox();
+            long ticket = MainActivity.nativeNoticeTicket();
+            StringBuilder label = new StringBuilder();
+            if(count==1 && unread==0 && !MainActivity.visible &&
+                    !getSystemService(KeyguardManager.class).isKeyguardLocked()){
+                for(int i=0;i<128;i++){
+                    int unit=MainActivity.nativeNoticeUnit(i);
+                    if(unit==0)break;
+                    label.append((char)unit);
+                }
+            }
+            MainActivity.nativeNoticeUnit(-1);
             if (count > 0 && !MainActivity.visible && notices.areNotificationsEnabled()) {
                 unread=Math.min(999,unread+count);
+                PendingIntent destination = open;
+                if (unread == 1 && ticket > 0) {
+                    Intent view = new Intent(InboxService.this, MainActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra("nexora.notice", ticket);
+                    destination = PendingIntent.getActivity(InboxService.this, 3, view,
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_CANCEL_CURRENT);
+                }
                 PendingIntent mute=PendingIntent.getService(InboxService.this,2,new Intent(InboxService.this,InboxService.class).setAction("mute"),PendingIntent.FLAG_IMMUTABLE);
                 if(SystemClock.elapsedRealtime()>=mutedUntil) notices.notify(MESSAGE_ID, notice(MESSAGES)
-                    .setContentText(unread==1 ? "Новое сообщение" : "Новых сообщений · "+unread)
+                    .setContentIntent(destination)
+                    .setPublicVersion(notice(MESSAGES).setContentText("Новое сообщение")
+                        .setVisibility(Notification.VISIBILITY_PUBLIC).build())
+                    .setVisibility(label.length()>0 ? Notification.VISIBILITY_SECRET : Notification.VISIBILITY_PRIVATE)
+                    .setContentText(label.length()>0 ? label.toString() :
+                        unread==1 ? "Новое сообщение" : "Новых сообщений · "+unread)
                     .setNumber(unread).setOnlyAlertOnce(true)
-                    .addAction(new Notification.Action.Builder(null,"Тишина на час",mute).build())
+                    .addAction(new Notification.Action.Builder(null,"Тишина на час для всех",mute).build())
                     .setCategory(Notification.CATEGORY_MESSAGE)
                     .setAutoCancel(true).build());
             }
@@ -66,11 +90,17 @@ public final class InboxService extends Service {
         open = PendingIntent.getActivity(this, 0,
             new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE);
-        PendingIntent stop = PendingIntent.getService(this, 1,
-            new Intent(this, InboxService.class).setAction("logout"), PendingIntent.FLAG_IMMUTABLE);
+        Intent settings = new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
+                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, STATUS);
+        if (settings.resolveActivity(getPackageManager()) == null)
+            settings = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:" + getPackageName()));
+        PendingIntent configure = PendingIntent.getActivity(this, 1, settings,
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification status = notice(STATUS).setContentText("Приём сообщений в фоне")
             .setOngoing(true).setShowWhen(false)
-            .addAction(new Notification.Action.Builder(null, "Выйти из аккаунта", stop).build()).build();
+            .addAction(new Notification.Action.Builder(null, "Настроить", configure).build()).build();
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(SERVICE_ID, status, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
         } else {
@@ -84,8 +114,6 @@ public final class InboxService extends Service {
         } else if(intent!=null && "mute".equals(intent.getAction())){
             mutedUntil=SystemClock.elapsedRealtime()+3600000L;
             notices.cancel(MESSAGE_ID);
-        } else if (intent != null && "logout".equals(intent.getAction())) {
-            MainActivity.nativeLogout();
         } else if (!running) {
             running = true;
             MainActivity.nativeBackground(true);
