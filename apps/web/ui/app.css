@@ -303,7 +303,7 @@ form[data-op=start] .link[data-a=changeMode]{margin:0;min-height:48px}
 .form-box .desc:empty{display:none}
 .entry:has([data-op=login],[data-op=register]) .field+.field{margin-top:13px}
 .entry:has([data-op=login],[data-op=register]) .foot{margin-top:6px}
-.entry .field{scroll-margin-block:14px}
+.entry :is(.field,button){scroll-margin-block:14px}
 @media(max-height:760px){
   .entry:has([data-op=login],[data-op=register]){padding-block:26px 52px}
   .entry:has([data-op=login],[data-op=register]) .privacy{bottom:12px}

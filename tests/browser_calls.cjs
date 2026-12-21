@@ -8,7 +8,7 @@ p.setDefaultTimeout(6000);
 const faults=[], bad=[], types=new Set();
 let live=null,privateLive=null;
 const burst=[],views=[],uploads=[];
-let chunks=[],loginRequests=0;
+let chunks=[],loginRequests=0,stickerTab='speedy';
 const read=file=>fs.readFileSync('apps/web/ui/'+file,'utf8');
 let searches=0,opens=0;
 const duplicate='Виктория';
@@ -73,7 +73,8 @@ await p.route('**/*',async r=>{
   }
   if(op==='download')return r.fulfill({json:{data:uploads.find(x=>x.id===req.postDataJSON().id).bytes.toString('base64')}});
   if(op==='gallery')return r.fulfill({json:{files:[]}});
-  if(op==='stickers')return r.fulfill({json:{packs:{}}});
+  if(op==='sticker_tab')stickerTab=req.postDataJSON().tab;
+  if(op==='stickers')return r.fulfill({json:{packs:{},tab:stickerTab}});
   if(op==='call_media'&&data)types.add(Buffer.from(data,'base64')[0]);
   return r.fulfill({json:({preference:{mode:2},prepare:{ticket:'local'},login:{token:'local'},state:{...state,calls:{enabled:true,live}},call_start:{id:'fake'},call_media:{data}})[op]||{}})
  }
@@ -108,7 +109,8 @@ for(const [width,height] of [[740,600],[360,346]]){
     const button=p.locator(control);
     await button.scrollIntoViewIfNeeded();
     const box=await button.boundingBox();
-    assert.ok(box && box.y>=0 && box.y+box.height<=height);
+    assert.ok(box && box.y>=0 && box.y+box.height<=height,
+      JSON.stringify({control,width,height,box,scroll:await p.evaluate(()=>scrollY)}));
   }
   const overflow=await p.evaluate(()=>({inner:innerWidth,scroll:document.documentElement.scrollWidth,wide:[...document.querySelectorAll('#app *')].filter(e=>e.getBoundingClientRect().right>innerWidth+0.1).map(e=>[e.tagName,e.className,e.getBoundingClientRect().right]).slice(0,7)}));
   assert.ok(overflow.scroll<=overflow.inner,JSON.stringify(overflow));
@@ -153,7 +155,7 @@ assert.match(await p.innerText('#sharing-status'),/пересылка включ
 await p.click('[data-a=moveStorage]');
 await p.fill('dialog #f-password','invalid');
 await p.locator('form[data-op=move_storage]').evaluate(form=>form.requestSubmit());
-await p.getByText('Проверьте пароль',{exact:true}).waitFor();
+await p.locator('form[data-op=move_storage] .error').filter({hasText:'Проверьте пароль'}).waitFor();
 assert.equal(await p.locator('.storage-notice').count(),1);
 await p.fill('dialog #f-password','only-test-fixture');
 await p.locator('form[data-op=move_storage]').evaluate(form=>form.requestSubmit());
@@ -317,8 +319,8 @@ state.messages=[
   {id:'m3',from:'peer:a',text:'three',files:[],at:12,viewed:false}
 ];
 await p.click('.chat[data-key="peer:a"]');
-await p.locator('.bubble.out [aria-label="Отправлено"]').waitFor();
-await p.locator('.bubble.out [aria-label="Просмотрено"]').waitFor();
+await p.locator('.bubble.out[data-post="m1"] [aria-label="Отправлено"]').waitFor();
+await p.locator('.bubble.out[data-post="m2"] [aria-label="Прочитано"]').waitFor();
 // Background status changes must preserve the sidebar, playback and keyboard focus.
 const row=await p.locator('.chat[data-key="peer:a"]').elementHandle();
 assert.equal(await p.locator('.bubble.arrived').count(),0);
@@ -329,7 +331,7 @@ const firstBubble=await p.locator('[data-post="m1"]').elementHandle();
   window.getSelection().removeAllRanges();window.getSelection().addRange(r);
  });
  state.messages[0].viewed=true;
-await p.locator('[data-post="m1"] [aria-label="Просмотрено"]').waitFor();
+await p.locator('[data-post="m1"] [aria-label="Прочитано"]').waitFor();
 assert.equal(await row.evaluate(el=>el.isConnected),true);
  assert.equal(await firstBubble.evaluate(el=>el.isConnected&&window.getSelection().toString()),'one');
 assert.equal(await p.locator('.bubble.arrived').count(),0);
@@ -341,10 +343,13 @@ await p.locator('#message').evaluate(input=>{
   for(const text of ['one','two','three']){
     input.value=text;
     input.form.requestSubmit();
-    if(input.value)throw Error('composer blocked');
+    if(input.value!==text||input.selectionStart!==0||input.selectionEnd!==text.length)
+      throw Error('draft must stay selected until local save');
   }
+  input.form.requestSubmit(); // A second submit before the save must not duplicate the last message.
+  if(document.querySelector('#committing')?.textContent!=='Сохраняем · 3')throw Error('unexpected pending saves');
 });
-await p.waitForTimeout(1000);
+await p.waitForFunction(()=>document.querySelector('#committing')?.hidden&&document.querySelector('#message')?.value==='');
 assert.deepEqual(burst,['one','two','three']);
 assert.deepEqual([...new Set(views)],['m3']);
 await p.click('[data-post="m3"] [data-a=post]');
@@ -397,6 +402,7 @@ await p.locator('[data-a=sticker]').first().click();
 await p.locator('[data-a=sendSticker]').waitFor();
 await p.click('dialog [data-a=pack]');
 await p.locator('[data-a=sticker][data-key="pop-0"]').waitFor();
+assert.equal(stickerTab,'pop');
 await p.click('[data-a=packMine]');
 await p.locator('#pack-name').waitFor();
 await p.keyboard.press('Escape');

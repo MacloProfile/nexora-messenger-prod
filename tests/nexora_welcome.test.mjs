@@ -605,6 +605,18 @@ test('Preparation can be cancelled or retried and never clears newer messages',a
   assert.match(app.run('transferLabel(100)'),/подтверждения/);
 });
 
+test('Filtering an image from Speedy must preserve the other packs and their labels',async()=>{
+ const app=await workspace();
+ for(const key of ['bit','pop','luna']){
+  const items=app.run(`stickerCatalog({},'${key}').list`);
+  assert.equal(items.length,15,key);
+  assert.equal(items[11].label,'Ура');
+  assert.equal(items[14].label,'Спокойной ночи');
+  assert.equal(items[14].id,key==='bit'?'bit-night':key+'-14');
+ }
+ assert.equal(app.run("stickerCatalog({},'speedy').list.find(i=>i.id==='speedy-thanks').label"),'Спасибо');
+});
+
 test('Sticker tabs, recents and preview stay separate from sending',async()=>{
  const app=await workspace();
  app.run("const catalog={packs:{'Мои':Array(120).fill('QUJD'),'Пустой':[]},recent:['pop-1','Мои/119','Нет/0'],tab:'/Мои'}");

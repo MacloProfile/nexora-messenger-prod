@@ -60,8 +60,8 @@ function uploadMenu(){
   panel('Вложение',row('photos','photo','Фото, GIF или видео')+row('file','clip','Файлы')+(canRecord()?row('voice','mic','Голосовое сообщение','Микрофон')+row('round','video','Видеокружок','до 10 минут'):'<p class="hint">Запись здесь недоступна. Прикрепите готовое аудио или видео через «Файлы».</p>')+row('pack','sticker','Стикеры')+(chat?.id&&!chat.blocked?row('pay','shield','Отправить XMR'):'')+'<p class="hint">До 10 вложений, суммарно до 64 МБ. Файлы отправляются в исходном виде, включая их метаданные.</p>');
 }
 function stickerCatalog({packs={},recent=[],tab=''},requested=''){
-const names=['today','onit','note','copy','fix','done','quiet','ok','think','found','oops','thanks','morning','night'];
-  const labels=['Привет','В деле','Записка','На связи','Чиню','Готово','Тихо','Хорошо','Думаю','Нашёл','Ой','Спасибо','Доброе утро','Спокойной ночи'];
+const names=['today','onit','note','copy','fix','done','quiet','ok','think','found','oops','party','thanks','morning','night'];
+  const labels=['Привет','В деле','Записка','На связи','Чиню','Готово','Тихо','Хорошо','Думаю','Нашёл','Ой','Ура','Спасибо','Доброе утро','Спокойной ночи'];
 
 const tabs=new Map([['recent','Недавние'],['/Избранное','Избранные']]);
 const items=new Map();
@@ -69,6 +69,7 @@ for(const pack of ['speedy','bit','pop','luna']){
  const title=pack[0].toUpperCase()+pack.slice(1);
  tabs.set(pack,title);
  names.forEach((name,i)=>{
+  if(pack==='speedy'&&name==='party')return;
   const id=pack+'-'+(['pop','luna'].includes(pack)?i:name);
   items.set(id,{id,tab:pack,label:labels[i],src:'/stickers/'+id});
  });
