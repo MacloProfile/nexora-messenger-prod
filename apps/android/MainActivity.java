@@ -162,6 +162,19 @@ public final class MainActivity extends Activity {
         loading.setText("Запуск Nexora…");
         loading.setGravity(android.view.Gravity.CENTER);
         setContentView(loading);
+        if ("dev.maclo.nexora".equals(getPackageName())) {
+            android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+            if (!prefs.getBoolean("separate_install_seen", false)) {
+                new android.app.AlertDialog.Builder(this)
+                    .setTitle("Nexora установлена отдельно")
+                    .setMessage("Если у вас есть версия v.1, сохраните её и не очищайте данные. "
+                        + "Старый профиль, ID и переписка остаются в прежнем приложении. "
+                        + "Новая регистрация создаёт другой ID.")
+                    .setPositiveButton("Понятно", (dialog, which) ->
+                        prefs.edit().putBoolean("separate_install_seen", true).apply())
+                    .show();
+            }
+        }
         try { nearby = new Proximity(this); }
         catch (IOException unavailable) { nearby = null; }
         new Thread(() -> {
