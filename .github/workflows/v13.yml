@@ -24,3 +24,25 @@ jobs:
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/git/blobs/c66e7f7221f2f5883d2860e3921f90805616f70f" > "$RUNNER_TEMP/part"
           test "$(wc -c < "$RUNNER_TEMP/part")" -eq 735000
           test "$(git hash-object "$RUNNER_TEMP/part")" = c66e7f7221f2f5883d2860e3921f90805616f70f
+      - name: Check media sources for both desktop platforms
+        run: |
+          set -euo pipefail
+          mkdir -p media/in
+          cd media/in
+          while read -r name sha url; do
+            curl --proto '=https' --proto-redir '=https' --location --fail --silent --show-error --retry 3 --max-time 150 -o "$name" "$url"
+            echo "$sha  $name" | sha256sum --check
+            echo "$sha  $name" >> SHA256SUMS
+          done <<'SOURCES'
+          libsdl2_2.26.5+dfsg-1.dsc 95b9a18130d98164e7856eca8ac1a2eb65d822ac4872ef8862ceed2cb1662136 https://deb.debian.org/debian/pool/main/libs/libsdl2/libsdl2_2.26.5+dfsg-1.dsc
+          libvpx_1.14.0-1ubuntu2.3.dsc 284e824d29a73ce6a19b3533ecbde9576bf9325add0b21f2764cb1b29f5aa167 https://archive.ubuntu.com/ubuntu/pool/main/libv/libvpx/libvpx_1.14.0-1ubuntu2.3.dsc
+          opus_1.4-1build1.dsc 873892e1f22d3297a79adbec277e53da490da249855ba1b69f19431d9ef806bf https://archive.ubuntu.com/ubuntu/pool/main/o/opus/opus_1.4-1build1.dsc
+          ffmpeg-9.1.tar.xz 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433 https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+          libsdl2_2.26.5+dfsg-1.debian.tar.xz 45a0454e18b1bea85960d090e691c39216442610e600a6aec7cc99de525f4158 https://deb.debian.org/debian/pool/main/libs/libsdl2/libsdl2_2.26.5+dfsg-1.debian.tar.xz
+          libsdl2_2.26.5+dfsg.orig.tar.gz b3f2c822151804125d08db94c65852f711c2e5df2145a59da120748dc32eb9c3 https://deb.debian.org/debian/pool/main/libs/libsdl2/libsdl2_2.26.5+dfsg.orig.tar.gz
+          libvpx_1.14.0-1ubuntu2.3.debian.tar.xz 9605b124232fe21980e2f1a4e7d86b2cedd0f72ac7961a02171eb90a7d762c34 https://archive.ubuntu.com/ubuntu/pool/main/libv/libvpx/libvpx_1.14.0-1ubuntu2.3.debian.tar.xz
+          libvpx_1.14.0.orig.tar.xz 11150687870e4c94479abafe5d1ed38790e68dc7bbe08880fd5fb55138e4c6f3 https://archive.ubuntu.com/ubuntu/pool/main/libv/libvpx/libvpx_1.14.0.orig.tar.xz
+          opus_1.4-1build1.debian.tar.xz cea2249c7aa45747ef64e8a10ae5f3f40eb7e895e2acfff44dceaf453eed6da3 https://archive.ubuntu.com/ubuntu/pool/main/o/opus/opus_1.4-1build1.debian.tar.xz
+          opus_1.4.orig.tar.gz c9b32b4253be5ae63d1ff16eea06b94b5f0f2951b7a02aceef58e3a3ce49c51f https://archive.ubuntu.com/ubuntu/pool/main/o/opus/opus_1.4.orig.tar.gz
+          SOURCES
+          cd ../..
