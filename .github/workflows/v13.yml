@@ -227,6 +227,11 @@ jobs:
           27495b513c055b06f4da96cc2ebb9ef0d373d404bf9e624855a070a093ad12f1  Nexora-Linux-x86_64.zip.asc
           e3eef882dd5413abb188937b7f99a8f63d1ae3600970a9e9f37b52cb02e2dd55  Nexora-Release.asc
           CHECKS
+      - name: Supply the Linux desktop sound interface on a headless runner
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
       - name: Exercise packaged audio and video on synthetic inputs
         run: |
           set -euo pipefail
