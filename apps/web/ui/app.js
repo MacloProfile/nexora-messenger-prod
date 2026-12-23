@@ -164,7 +164,8 @@ function routePreview(mode){
  '<p class="hint">Последняя квитанция о передаче · '+esc(last)+'</p><p class="hint">Схема описывает правило подключения. Адреса, логины и секреты скрыты.</p>';
 }
 function connectionContent(){
- return '<div id="connection-status" role="status">'+connectionStatus()+'</div><p>Правило · '+esc(modes[data.mode])+'</p>'+
+ const check=data.catalog?'<button type="button" class="link" data-a="checkServer" aria-controls="server-report">Проверить сервер</button><p class="hint" id="server-report" role="status" aria-live="polite"></p>':'';
+ return '<div id="connection-status" role="status">'+connectionStatus()+'</div>'+check+'<p>Правило · '+esc(modes[data.mode])+'</p>'+
  form('route',routeOptions(data.mode)+'<p class="hint">Шлюз видит адрес подключения. Если выбран Tor, он запускается на шлюзе.</p>'+primary('Сохранить маршрут'))+
  '<div class="setting-card">'+row('proxy','link','Личный прокси',data.proxy?'Включён':'Выкл.')+
  (data.nearby?row('nearby','group','Передача поблизости',radioLabel()):'')+
@@ -2040,6 +2041,25 @@ async function setArchive(key,value){
   el.insertAdjacentHTML('beforeend',link('undoArchive','Отменить'));
   noticeTimer=setTimeout(()=>{el.hidden=true;undoArchive=null},6000);
 }
+async function checkConnection(button,status,current){
+  if(!status||button.disabled||!current())return;
+  button.disabled=true;
+  status.textContent='Проверяем подключение…';
+  try{
+    const deadline=Date.now()+45000;
+    let ticket;
+    while(current()){
+      if(Date.now()>=deadline)throw Error('diagnostic timeout');
+      const reply=await request('diagnose',ticket?{ticket}:{});
+      if(!current())return;
+      if(!reply.pending){status.textContent=reply.result||'Проверка недоступна';return}
+      if(!reply.ticket||(ticket&&ticket!==reply.ticket))throw Error('diagnostic ticket');
+      ticket=reply.ticket;
+      await new Promise(resolve=>setTimeout(resolve,300));
+    }
+  }catch{if(current())status.textContent='Не удалось проверить подключение. Повторите позже.'}
+  finally{button.disabled=false}
+}
 async function action(act,b){
   const k=b.dataset.key;
   switch(act){
@@ -2050,25 +2070,19 @@ async function action(act,b){
       const c=verifiedDestination;if(!c)return;
       show('new');const f=$('#f-id');f.value=c.tag||c.id;updateFinder();f.focus();return;
     }
+    case 'checkServer':{
+      if(!data?.catalog)return;
+      const session=epoch,route=data.mode;
+      return checkConnection(b,b.nextElementSibling,()=>b.isConnected&&epoch===session&&data?.mode===route);
+    }
     case 'checkLookup':{
       const c=verifiedDestination;if(!c||b.disabled)return;
       const status=c.panel.querySelector('[data-lookup-status]');
       if(c.searching)return;
       const check=c.check={};
       const currentCheck=()=>c.check===check&&c===verifiedDestination&&c.epoch===epoch&&c.panel.isConnected;
-      b.disabled=true;status.textContent='Проверяем подключение…';
-      try{
-        let ticket;
-        while(currentCheck()){
-          const reply=await request('diagnose',ticket?{ticket}:{});
-          if(!currentCheck())return;
-          if(!reply.pending){status.textContent=reply.result||'Проверка недоступна';break}
-          if(!reply.ticket||(ticket&&ticket!==reply.ticket))throw Error('diagnostic ticket');
-          ticket=reply.ticket;
-          await new Promise(resolve=>setTimeout(resolve,300));
-        }
-      }catch{if(currentCheck())status.textContent='Не удалось проверить подключение. Повторите позже.'}
-      finally{if(c.check===check)c.check=null;b.disabled=false}
+      try{await checkConnection(b,status,currentCheck)}
+      finally{if(c.check===check)c.check=null}
       return;
     }
     case 'confirmDestination':{
@@ -2547,7 +2561,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');
   if(!e.target.closest('.compose'))$('.emojis')?.remove();
   if(!b||busy)return;
- if(b.dataset.a==='checkLookup'||b.dataset.a==='confirmDestination'&&verifiedDestination?.kind==='Пользователь'){
+ if(b.dataset.a==='checkServer'||b.dataset.a==='checkLookup'||b.dataset.a==='confirmDestination'&&verifiedDestination?.kind==='Пользователь'){
    try{await action(b.dataset.a,b)}catch(err){toast(err.message)}
    return;
  }

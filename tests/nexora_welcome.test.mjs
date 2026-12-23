@@ -758,6 +758,31 @@ test('Connection reports real acknowledgement separately and never inserts diagn
  assert.match(app.run("data.connection='listening';data.routeFailed=false;connectionStatus()"),/подтвердил/);
 });
 
+for(const device of [false,true])test('Server status in connection settings is explicit and bound to the current panel · '+(device?'Android':'web'),async()=>{
+ const app=await workspace(device);
+ app.run(`
+   Object.assign(data,{catalog:true,mode:2,paths:[[],['Сервер']]});
+   const report={textContent:''},checkButton={dataset:{},disabled:false,isConnected:true,nextElementSibling:report};
+   const checks=[];
+   globalThis.setTimeout=fn=>fn();
+   request=async(op,body)=>{
+     checks.push([op,body]);
+     return body.ticket?{result:'ID работает'}:{pending:true,ticket:'probe'};
+   };
+ `);
+ assert.match(app.run('connectionContent()'),/data-a="checkServer".*Проверить сервер.*role="status"/);
+ assert.equal(app.run('checks.length'),0);
+ await app.run("action('checkServer',checkButton)");
+ assert.equal(app.run("JSON.stringify(checks)"),'[["diagnose",{}],["diagnose",{"ticket":"probe"}]]');
+ assert.equal(app.run('report.textContent'),'ID работает');
+ assert.equal(app.run('checkButton.disabled'),false);
+ app.run("let complete;request=()=>new Promise(resolve=>complete=resolve);const pendingProbe=action('checkServer',checkButton)");
+ assert.equal(app.run('checkButton.disabled'),true);
+ await app.run("checkButton.isConnected=false;complete({result:'устаревший ответ'});pendingProbe");
+ assert.doesNotMatch(app.run('report.textContent'),/устаревший/);
+ assert.doesNotMatch(app.run('data.catalog=false;connectionContent()'),/checkServer/);
+});
+
 test('One queue notice clears on completion, excludes contents, active transfers cannot be cancelled',async()=>{
  const app=await workspace();
  assert.match(app.run("routeWarning(2,true,3)"),/Нет связи · В очереди · 3/);
@@ -889,6 +914,23 @@ function fakePhone(){
  const phone=runInContext(source('calls.js')+';phone',ctx);
  return {body,actions,captures,phone,ctx};
 }
+test('Call progress in the shared Android and browser UI has a label before the timer starts',()=>{
+ const {body,actions,captures,phone}=fakePhone();
+ for(const [phase,label] of [['dial','Вызов…'],['waiting','Ждём ответа…'],['answer','Соединяем…'],['unknown','Соединяем…']]){
+  phone.render({live:{id:'outgoing',peer:'p',phase,video:false}});
+  const view=body.at(-1);
+  assert.ok(view.innerHTML.includes(label),view.innerHTML);
+  assert.ok(!view.children.some(el=>el.tag==='time'));
+  assert.equal(view.children.at(-1).children.at(-1).textContent,'Отменить');
+ }
+ const message='Линия занята. Перезвоните позже.';
+ phone.render({live:null,notice:message});
+ phone.render({live:null});
+ assert.ok(body.at(-1).removed);
+ assert.deepEqual(actions,[message]);
+ assert.deepEqual(captures,[]);
+});
+
 test('Rejecting a ring never opens sensors. Two video answers share one permission request',async()=>{
  const {body,actions,captures,phone}=fakePhone();
  const live={id:'a',phase:'ring',peer:'p',video:true};

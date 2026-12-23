@@ -135,7 +135,11 @@ const phone=(()=>{
   }
   function render(status){
     const next=status?.live;
-    if(!next){if(live)release();return}
+    if(!next){
+      if(live)release();
+      if(status?.notice)toast(status.notice);
+      return;
+    }
     pausePlayers();
     if(quick)cancelQuick();
     if(captures)closeModal();
@@ -148,7 +152,7 @@ const phone=(()=>{
     host.className='call-window';
     host.setAttribute('aria-label','Вызов');
     const card=data.contacts.concat(data.chats).find(c=>c.key===next.peer)||{key:next.peer,name:'Контакт'},name=card.name;
-    const phase={ring:'Входящий вызов',dial:'Вызов…',answer:'Соединяем…',live:'Разговор'}[next.phase];
+    const phase={ring:'Входящий вызов',dial:'Вызов…',waiting:'Ждём ответа…',answer:'Соединяем…',live:'Разговор'}[next.phase]??'Соединяем…';
     host.innerHTML='<b>'+esc(name)+'</b><small role="status">'+phase+' · '+(next.video?'Видео':'Аудио')+'</small>';
     if(next.phase==='ring')host.innerHTML+='<div class="call-avatar">'+avatar(card,true)+'</div><p>'+(next.video?'При ответе включатся камера и микрофон.':'При ответе включится микрофон.')+'</p>';
     if(next.phase==='live'){
@@ -193,7 +197,7 @@ const phone=(()=>{
       control('К переписке',()=>minimize(!host.classList.contains('minimized')),'call-restore');
       pump(local);
     }
-    control(next.phase==='ring'?'Отклонить':'Завершить',stop,'hangup');
+    control(next.phase==='ring'?'Отклонить':next.phase==='live'?'Завершить':'Отменить',stop,'hangup');
     document.body.append(host);
   }
   window.addEventListener('pagehide',release);

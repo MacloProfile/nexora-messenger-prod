@@ -38,7 +38,7 @@ await p.route('**/*',async r=>{
     state.bank={...state.bank,directory};
   }
   if(op==='volunteer')state.forwarding=req.postDataJSON().bind;
-  if(op==='call_start')live={phase:'live',peer:key,video,id:'fake'};
+  if(op==='call_start')live={phase:'waiting',peer:key,video,id:'fake'};
   if(op==='nearby')state.nearby=req.postDataJSON().enabled?(req.postDataJSON().background?'background':'active'):'off';
   if(op==='read')views.push(...req.postDataJSON().ids);
   if(op==='send'){
@@ -444,6 +444,10 @@ assert.equal(uploads.length,2);
 assert.equal(await p.locator('.save-media').count(),0);
 await p.click('[data-a=videoCall]');
   await p.click('[data-a=startVideo]');
+  await p.waitForFunction(()=>document.querySelector('.call-window [role=status]')?.textContent.includes('Ждём ответа'));
+  assert.equal(await p.locator('.call-window time').count(),0);
+  assert.equal(await p.locator('.hangup').textContent(),'Отменить');
+  live.phase='live';
 await p.waitForFunction(()=>document.querySelector('.call-window .remote-frame')?.naturalWidth>0,null,{timeout:12000});
 // The first video frame may arrive before the first microphone packet.
 const until=Date.now()+6000;
