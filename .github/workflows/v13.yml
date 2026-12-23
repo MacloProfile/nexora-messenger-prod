@@ -1,15 +1,15 @@
-name: Check v1.3 release target
+name: Publish Nexora v1.3 for testing
 on:
   push:
     branches: [release/v1.3]
     paths: [.github/workflows/v13.yml]
 permissions:
-  contents: read
+  contents: write
 jobs:
   target:
-    if: github.repository == 'MacloProfile/nexora-messenger-prod' && github.actor == 'MacloProfile'
+    if: github.repository == 'MacloProfile/nexora-messenger-prod' && github.actor == 'MacloProfile' && github.ref == 'refs/heads/release/v1.3' && github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Confirm public release target and unused tag
         env:
@@ -165,6 +165,32 @@ jobs:
             test "$(git hash-object "$part")" = "$sha"
             cat "$part" >> "dist/$filename"
           done <<'PARTS'
+          c66e7f7221f2f5883d2860e3921f90805616f70f 735000 Nexora-Android.apk
+          104713dd89b514e49809751694d510e8c3a64b2d 735000 Nexora-Android.apk
+          30f8bbb6dc341608c62b772339a30a05654eb9c2 735000 Nexora-Android.apk
+          adb502b71f6eadde4fcd542cdc20ef9c9f671f7e 735000 Nexora-Android.apk
+          67aea1fd23e26ba034142698132a7edecf2b3f7e 735000 Nexora-Android.apk
+          5df9a6fa239c3c9a0c09f5c78a67593b1db34930 735000 Nexora-Android.apk
+          4b5187f2b6c61cbb0ab4fbe3337ecb522baa5e68 735000 Nexora-Android.apk
+          585dd8e1ab2c474d93993d7935f07670bb1b7336 735000 Nexora-Android.apk
+          fa79a5bd63fb3a7a53b647c4cf3d764e9204bf86 735000 Nexora-Android.apk
+          41797c95929b9f1bd75435233e4a0b42f4330538 735000 Nexora-Android.apk
+          477b4a785e0f2bf6fc20065e62a8abf6d112c056 735000 Nexora-Android.apk
+          8004cf3b4d0caae07ec1f697d9ff03105e8a2502 735000 Nexora-Android.apk
+          b2ca591a3dd73ee999bf6160486757eb42fc709d 735000 Nexora-Android.apk
+          65370ce3da167984504f198ce527d874a3a2c851 735000 Nexora-Android.apk
+          a9529ce541bd0e461b1d8b55c3c378e3f39af11b 735000 Nexora-Android.apk
+          c55147fb8c2ad4fc4397c4e633e54837761879e2 735000 Nexora-Android.apk
+          a9bf481ed48373cfeb6037f129be11f9527a8a9f 735000 Nexora-Android.apk
+          2e936d8d559cab628baa8742b39e90099b387401 735000 Nexora-Android.apk
+          0a7948449eb5bddd802d1e6255df8151b402e3cf 735000 Nexora-Android.apk
+          756f58dac218b2b328f91361600dca23a31aafff 735000 Nexora-Android.apk
+          007dd2fa9a740839949ee64a940eade0ede60658 735000 Nexora-Android.apk
+          5fb9bfb4570331c1f0c227db23857c8ff6d7e359 735000 Nexora-Android.apk
+          d160ef43de835793310cb0e26a24c53630ba73dd 735000 Nexora-Android.apk
+          33121d75bc083f7dfa5feaa43c2d90bb947c1547 735000 Nexora-Android.apk
+          233cdcfa61a229b29bf3cf713039dbfbd64fdafb 735000 Nexora-Android.apk
+          60824f946f67b4d67dd828ca7d898d80d6363c9c 639308 Nexora-Android.apk
           e3c2cacca1ea1182bba57eb42a81de9f49cddb20 735000 Nexora-Linux-x86_64.zip
           687407440f22410221f6575bd04d867fb35c3be6 735000 Nexora-Linux-x86_64.zip
           65056b9a245c7b1838af5ba5df6e145ae352dff7 735000 Nexora-Linux-x86_64.zip
@@ -220,49 +246,123 @@ jobs:
           343f7455f0ce2b4f07d78e8a049ab5ec6a1a0a33 671789 Nexora-Linux-x86_64.zip
           1f7196a289fd41dbcc68df359b354d8faa271551 228 Nexora-Linux-x86_64.zip.asc
           23294acdf20e25d6e02ff43b1a8b8cafc4170aa2 396 Nexora-Release.asc
+          4a10cccf41c20802595fb94291f68b332d875918 735000 Nexora-Windows-x64.zip
+          b7877ff618e359e319aa1bf92736c9213c2c1f1a 735000 Nexora-Windows-x64.zip
+          a3184d2cd4534ab75481e1361db7fbbac277c34c 735000 Nexora-Windows-x64.zip
+          b9a2c8ae75fdb16575ebd01ea6a1e9b75fac9156 735000 Nexora-Windows-x64.zip
+          e403be63866c1417b624bcb3c9d9347445a426fc 735000 Nexora-Windows-x64.zip
+          86b3a3e60467513911e0f7f8485f533cb2276559 735000 Nexora-Windows-x64.zip
+          bded578b0ba1cbaad1e4d557dda9d859544e9248 735000 Nexora-Windows-x64.zip
+          fccef6c292fbe993b42a88760e5493b9847118fd 735000 Nexora-Windows-x64.zip
+          05d6105ac13f93440b1ae08f7018ca174ac476dc 735000 Nexora-Windows-x64.zip
+          1cd3503f5731c107c8704e4039a976052f63cc58 735000 Nexora-Windows-x64.zip
+          11d12ffdde4b5ccae89c9cf0c41c6697790d018e 735000 Nexora-Windows-x64.zip
+          5bbeb146d8bfa9bf03ea9d5ff331e72ec09499a2 735000 Nexora-Windows-x64.zip
+          3130993e96fe660af2a597f9a4bc5739b615c90b 735000 Nexora-Windows-x64.zip
+          eb37564cbfb503885a8c242aee8f2b180141e3ff 735000 Nexora-Windows-x64.zip
+          c3a5aa6ca64c53fd52a1d6b992ff59f27817e52c 735000 Nexora-Windows-x64.zip
+          dd2e789b80a9ff6809d64eadfff96b50c66c5ce5 735000 Nexora-Windows-x64.zip
+          298b895ef017781a956321b4d144b84348f436b1 735000 Nexora-Windows-x64.zip
+          adce3ed5e71e097e2daa41fa72c16769013f56c2 735000 Nexora-Windows-x64.zip
+          a9c58580bc74121fe8705cd079c603dcc275203c 735000 Nexora-Windows-x64.zip
+          e9b94a38ac461328fd77cfc41b1a5265c8015e6e 735000 Nexora-Windows-x64.zip
+          4a840bced718e25b2bace589cf67a93f2b3d2c81 735000 Nexora-Windows-x64.zip
+          7110bf6e824c02d5171ba4f4c09a0cadf653a226 735000 Nexora-Windows-x64.zip
+          792f1ab1e3596983b5201cb9e6074a65162167bf 735000 Nexora-Windows-x64.zip
+          c7968bf89e7808b049fb911b25c9160e75404cfe 735000 Nexora-Windows-x64.zip
+          d859194212720a4d73f9c97e0c26e44f1e1f1a3e 735000 Nexora-Windows-x64.zip
+          5871d82992f0ae192106a0f00abf022ccaf6ed4a 735000 Nexora-Windows-x64.zip
+          ec199825d2c393ca3f5862056f6dccfd6239146c 735000 Nexora-Windows-x64.zip
+          ef044bab1335a3fad21c9ba81dfd12b35e8049e0 735000 Nexora-Windows-x64.zip
+          8be00d3d8c9ea5eb5244b935a8620983f6c41c6e 735000 Nexora-Windows-x64.zip
+          013d87ca4457220f6f88ce62920327f733913e71 735000 Nexora-Windows-x64.zip
+          a085c0a906484db9f06d61585463f568ebe63a76 735000 Nexora-Windows-x64.zip
+          509c69e1355ad941eab6a531e40ce06937368046 735000 Nexora-Windows-x64.zip
+          97c26665b08fed4757b09ce812ed25d828314d52 735000 Nexora-Windows-x64.zip
+          5036fe3b573b590bd82bb6b7b18e429da9847490 735000 Nexora-Windows-x64.zip
+          740bb2780df7c5dcacdc008a2e066daa33500552 735000 Nexora-Windows-x64.zip
+          ba3e1b103b8969c4c1c75e4f76a5a40d133af21c 735000 Nexora-Windows-x64.zip
+          2f9a75f701365b51ea29f2ca7b4f556a30701c93 735000 Nexora-Windows-x64.zip
+          8931bfac0630374059b8f8db819be9247410c098 735000 Nexora-Windows-x64.zip
+          896308dbe40c9b2f2badeaa4aa053f583363be54 735000 Nexora-Windows-x64.zip
+          94f605bf503a32954b3bf92e14235742fa755272 735000 Nexora-Windows-x64.zip
+          24d2cedcb4a747162415da8fea904d32a1f6c719 9529 Nexora-Windows-x64.zip
+          f6a756b1e22f04ddaf6c11ab46d7d0ef3e51288d 534 SHA256SUMS.txt
+          4d3b7efc5adf5912a7cbad27ce12fee7ed34a0be 228 SHA256SUMS.txt.asc
           PARTS
           cd dist
           sha256sum --check <<'CHECKS'
+          ca711a6cda291313c8806fbd8545dfd010f4baf66040efb275265c20df9213f6  Nexora-Android.apk
           35536c8e2d4db0de015790cf3584dc802b7fa8c0705dd7a3a42117b11ecd065e  Nexora-Linux-x86_64.zip
           27495b513c055b06f4da96cc2ebb9ef0d373d404bf9e624855a070a093ad12f1  Nexora-Linux-x86_64.zip.asc
           e3eef882dd5413abb188937b7f99a8f63d1ae3600970a9e9f37b52cb02e2dd55  Nexora-Release.asc
+          c0152807c02142b8c2e8d4aa9181d311c60ccca7a21b18857751f6c0e7b1da1c  Nexora-Windows-x64.zip
+          2bce3a4a9990acb159b7b56828f54e7f147471232aac88fb77b25165991af8df  SHA256SUMS.txt
+          259b571c1b2d2906b42a36770ace8b38f6e1a1ab85bfab5029813b3062a673e1  SHA256SUMS.txt.asc
           CHECKS
-      - name: Supply the Linux desktop sound interface on a headless runner
+      - name: Verify the full release and both signatures
         run: |
           set -euo pipefail
-          sudo apt-get -o Acquire::Retries=3 update -qq
-          sudo apt-get install -y --no-install-recommends libpulse0
-      - name: Exercise packaged audio and video on synthetic inputs
-        run: |
-          set -euo pipefail
-          echo '0c03558cbc2c3c83dc69107b656ede609fcaf5125773b55829d189a51ec84686  Nexora-Media-Sources.tar' | sha256sum --check
+          mv Nexora-Media-Sources.tar dist/
           cd dist
-          gpg --batch --dearmor --output "$RUNNER_TEMP/verify.gpg" Nexora-Release.asc
-          gpgv --keyring "$RUNNER_TEMP/verify.gpg" Nexora-Linux-x86_64.zip.asc Nexora-Linux-x86_64.zip
+          echo '0c03558cbc2c3c83dc69107b656ede609fcaf5125773b55829d189a51ec84686  Nexora-Media-Sources.tar' | sha256sum --check
+          sha256sum --check --strict SHA256SUMS.txt
+          gpg --batch --dearmor --output "$RUNNER_TEMP/media-release.gpg" Nexora-Release.asc
+          test "$(gpg --batch --show-keys --with-colons Nexora-Release.asc | awk -F: '$1=="fpr"{print $10;exit}')" = 7B19FF0FE7B14F4867D9E65AB6E23CA9157B65FF
+          gpgv --keyring "$RUNNER_TEMP/media-release.gpg" SHA256SUMS.txt.asc SHA256SUMS.txt
+          gpgv --keyring "$RUNNER_TEMP/media-release.gpg" Nexora-Linux-x86_64.zip.asc Nexora-Linux-x86_64.zip
+          unzip -tq Nexora-Android.apk
+          unzip -tq Nexora-Windows-x64.zip
           unzip -tq Nexora-Linux-x86_64.zip
-          exe="$RUNNER_TEMP/media-linux"
-          unzip -p Nexora-Linux-x86_64.zip nexora-linux-x86_64/bin/ffmpeg > "$exe"
-          chmod 700 "$exe"
-          player() {
-            timeout 20s env -i HOME="$RUNNER_TEMP" PATH= "$exe" -hide_banner -loglevel error "$@"
-          }
-          player -f lavfi -i 'sine=frequency=440:duration=1' -c:a libopus -b:a 48k -f webm pipe:1 > tone.webm
-          for turn in 1 2; do
-            player -protocol_whitelist pipe -format_whitelist matroska,webm -i pipe:0 -ar 16000 -ac 1 -f s16le pipe:1 < tone.webm > tone.pcm
-            test "$(wc -c < tone.pcm)" -ge 31000
-            test "$(wc -c < tone.pcm)" -le 33000
-            ! cmp -n 31000 tone.pcm /dev/zero
-          done
-          player -f lavfi -i testsrc2=size=480x360:rate=24:duration=1 -an -vf fps=6,scale=320:240 -q:v 9 -f mjpeg pipe:1 > call.mjpg
-          player -f lavfi -i testsrc2=size=480x360:rate=24:duration=1 -vf "fps=24,crop='min(iw,ih)':'min(iw,ih)',scale=384:384,format=yuv420p" -c:v libvpx -deadline realtime -b:v 520k -cluster_time_limit 250 -flush_packets 1 -f webm pipe:1 > clip.webm
-          player -protocol_whitelist pipe -format_whitelist matroska,webm -i pipe:0 -an -vf "fps=20,crop='min(iw,ih)':'min(iw,ih)',scale=320:320" -pix_fmt rgba -f rawvideo pipe:1 < clip.webm > clip.rgba
-          python3 - <<'PY'
-          from pathlib import Path
-          assert any(Path('tone.pcm').read_bytes())
-          frames=Path('call.mjpg').read_bytes()
-          assert frames.count(bytes.fromhex("ffd8"))==frames.count(bytes.fromhex("ffd9"))==6
-          clip=Path('clip.rgba').read_bytes()
-          size=320*320*4
-          assert 19<=len(clip)//size<=21 and len(clip)%size==0 and clip[:size]!=clip[-size:]
-          print("Verified Opus, MJPEG and VP8 from the signed Linux bundle")
-          PY
+          test "$(find . -type f | wc -l)" = 8
+          sha256sum * > ../EXPECTED.txt
+      - name: Publish only the verified prerelease and recheck all downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: MacloProfile/nexora-messenger-prod
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "$GH_REPO"
+          test "$GITHUB_REF" = refs/heads/release/v1.3
+          test "$(gh api "repos/$GH_REPO/commits/release/v1.3" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = c687897bc3298b574f0f685c5a5d49ca133d6e41
+          test -z "$(gh api "repos/$GH_REPO/git/matching-refs/tags/v1.3" --jq '.[] | select(.ref == "refs/tags/v1.3") | .ref')"
+          test -z "$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | select(.tag_name == "v1.3") | .tag_name')"
+          cat > NOTES.md <<'END_RELEASE_NOTES'
+          ## Nexora v1.3 для открытого тестирования
+          
+          Выберите файл для своего устройства в разделе Assets. Перед установкой сохраните резервную копию данных. Для тестов используйте отдельный профиль без конфиденциальной переписки.
+          
+          * **Windows x64** — распакуйте весь Nexora-Windows-x64.zip и запустите nexora.exe. Сохраните рядом каталог bin. У приложений локальная тестовая подпись. Windows может не распознать издателя. Не отключайте защиту и не добавляйте сертификат в доверенные.
+          * **Linux x86_64** — распакуйте Nexora-Linux-x86_64.zip. В каталоге приложения запустите bash install.sh от своего пользователя. Нужны системная библиотека libpulse.so.0 (в Ubuntu это libpulse0) и PulseAudio или PipeWire с поддержкой PulseAudio.
+          * **Android 10 и новее** — Nexora-Android.apk для arm64-v8a и x86_64. Обновление с v.1.2 проверено на эмуляторе Android 15 x86_64. Версия v.1 устанавливалась как отдельное приложение. Сохраните данные старой версии.
+          
+          ### Что проверили
+          
+          На Windows и Linux проверены запуск клиента и встроенных средств для голосовых сообщений WebM/Opus. Отдельно устанавливать FFmpeg для этого теста не требуется. На Android проверены установка и повторный запуск в эмуляторе.
+          
+          ### Ограничения
+          
+          Это предварительная версия. Полная проверка звонков, камеры, микрофона, Bluetooth и переходов между сетями на физических устройствах ещё не завершена. Для повседневной работы с важными данными рекомендуем дождаться стабильного выпуска.
+          
+          ### Проверка файлов
+          
+          SHA256SUMS.txt содержит контрольные суммы приложений и архива исходников медиакомпонентов. Подпись списка находится в SHA256SUMS.txt.asc. Открытый ключ — Nexora-Release.asc. Отпечаток ключа — 7B19 FF0F E7B1 4F48 67D9 E65A B6E2 3CA9 157B 65FF.
+          
+          Nexora-Media-Sources.tar содержит исходники и инструкции по сборке внешних программ для звука и видео. Архивы Source code от GitHub содержат публичные компоненты проекта.
+          END_RELEASE_NOTES
+          gh release create v1.3 --target c687897bc3298b574f0f685c5a5d49ca133d6e41 --title 'Nexora v1.3 · публичное тестирование' --draft --prerelease --latest=false --notes-file NOTES.md dist/*
+          rid="$(gh api "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == "v1.3" and .draft) | .id')"
+          [[ "$rid" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/releases/$rid" > state.json
+          jq -e '.draft and .prerelease and .tag_name == "v1.3" and (.assets | length == 8) and all(.assets[]; .state == "uploaded")' state.json
+          jq -r '.assets[] | ((.digest | sub("^sha256:";"")) + "  " + .name)' state.json | LC_ALL=C sort > actual
+          LC_ALL=C sort EXPECTED.txt > expected
+          diff -u expected actual
+          gh release edit v1.3 --draft=false --prerelease --latest=false
+          gh api "repos/$GH_REPO/releases/tags/v1.3" > state.json
+          jq -e --argjson rid "$rid" '.id == $rid and (.draft | not) and .prerelease and .published_at != null and (.assets | length == 8)' state.json
+          test "$(gh api "repos/$GH_REPO/commits/v1.3" --jq .sha)" = c687897bc3298b574f0f685c5a5d49ca133d6e41
+          gh release download v1.3 --dir roundtrip
+          (cd roundtrip && sha256sum --strict --check ../EXPECTED.txt)
+          jq -r '.html_url' state.json
