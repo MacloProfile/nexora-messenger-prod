@@ -62,7 +62,7 @@ jobs:
           g++-mingw-w64-x86-64-posix, binutils-mingw-w64-x86-64, nasm, yasm,
           pkg-config, dpkg-dev, patch, xz-utils, make and perl.
           Copy the contents of media/ into an empty writable /work in your build
-          environment. Run bash build.sh then bash ff2.sh from /work.
+          environment. Run bash build.sh then bash ff3.sh from /work.
           Copy /work/ffmpeg-9.1/{ffmpeg.exe,ffplay.exe} to the client bin/ directory.
           
           Linux x86_64
@@ -119,7 +119,7 @@ jobs:
           fi
           echo DEPS_OK
           END_OF_FILE
-          cat > media/ff2.sh <<'END_OF_FILE'
+          cat > media/ff3.sh <<'END_OF_FILE'
           #!/bin/bash
           set -eu
           cd /work/ffmpeg-9.1
@@ -137,8 +137,8 @@ jobs:
            --enable-demuxer=matroska,mov,ogg,mp3,wav,gif,flac,avi,pcm_s16le,rawvideo \
            --enable-parser=aac,aac_latm,h264,hevc,vp8,vp9,opus,vorbis,flac,mpegaudio,mpeg4video,mjpeg,gif,mpegvideo \
            --enable-decoder=libopus,opus,vorbis,aac,aac_latm,flac,mp3,mp3float,mp2,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,pcm_mulaw,pcm_alaw,rawvideo,wrapped_avframe,vp8,vp9,h264,hevc,mpeg4,mpeg2video,mjpeg,gif,webp,bmp \
-           --enable-encoder=libopus,libvpx_vp8,pcm_s16le,rawvideo,wrapped_avframe \
-           --enable-muxer=webm,rawvideo,pcm_s16le,null \
+           --enable-encoder=mjpeg,libopus,libvpx_vp8,pcm_s16le,rawvideo,wrapped_avframe \
+           --enable-muxer=mjpeg,webm,rawvideo,pcm_s16le,null \
            --enable-filter=sine,anullsrc,anull,aresample,aformat,atrim,asetpts,atempo,apad,volume,pan,amix,channelsplit,format,scale,crop,pad,fps,transpose,hflip,vflip,rotate,trim,setpts,realtime,geq,testsrc,testsrc2,color,null,setsar,split \
            --enable-bsf=aac_adtstoasc,extract_extradata
           make -j2 ffmpeg.exe ffplay.exe
@@ -151,3 +151,49 @@ jobs:
           for recipe in media/*.sh; do bash -n "$recipe"; done
           LC_ALL=C tar --sort=name --format=ustar --owner=0 --group=0 --numeric-owner --mtime=@1767225600 --mode='u=rwX,go=rX' -cf Nexora-Media-Sources.tar media
           sha256sum Nexora-Media-Sources.tar
+      - name: Validate release files against pinned checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: MacloProfile/nexora-messenger-prod
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          part="$RUNNER_TEMP/part"
+          while read -r sha size filename; do
+            gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/git/blobs/$sha" > "$part"
+            test "$(wc -c < "$part")" -eq "$size"
+            test "$(git hash-object "$part")" = "$sha"
+            cat "$part" >> "dist/$filename"
+          done <<'PARTS'
+          c66e7f7221f2f5883d2860e3921f90805616f70f 735000 Nexora-Android.apk
+          104713dd89b514e49809751694d510e8c3a64b2d 735000 Nexora-Android.apk
+          30f8bbb6dc341608c62b772339a30a05654eb9c2 735000 Nexora-Android.apk
+          adb502b71f6eadde4fcd542cdc20ef9c9f671f7e 735000 Nexora-Android.apk
+          67aea1fd23e26ba034142698132a7edecf2b3f7e 735000 Nexora-Android.apk
+          5df9a6fa239c3c9a0c09f5c78a67593b1db34930 735000 Nexora-Android.apk
+          4b5187f2b6c61cbb0ab4fbe3337ecb522baa5e68 735000 Nexora-Android.apk
+          585dd8e1ab2c474d93993d7935f07670bb1b7336 735000 Nexora-Android.apk
+          fa79a5bd63fb3a7a53b647c4cf3d764e9204bf86 735000 Nexora-Android.apk
+          41797c95929b9f1bd75435233e4a0b42f4330538 735000 Nexora-Android.apk
+          477b4a785e0f2bf6fc20065e62a8abf6d112c056 735000 Nexora-Android.apk
+          8004cf3b4d0caae07ec1f697d9ff03105e8a2502 735000 Nexora-Android.apk
+          b2ca591a3dd73ee999bf6160486757eb42fc709d 735000 Nexora-Android.apk
+          65370ce3da167984504f198ce527d874a3a2c851 735000 Nexora-Android.apk
+          a9529ce541bd0e461b1d8b55c3c378e3f39af11b 735000 Nexora-Android.apk
+          c55147fb8c2ad4fc4397c4e633e54837761879e2 735000 Nexora-Android.apk
+          a9bf481ed48373cfeb6037f129be11f9527a8a9f 735000 Nexora-Android.apk
+          2e936d8d559cab628baa8742b39e90099b387401 735000 Nexora-Android.apk
+          0a7948449eb5bddd802d1e6255df8151b402e3cf 735000 Nexora-Android.apk
+          756f58dac218b2b328f91361600dca23a31aafff 735000 Nexora-Android.apk
+          007dd2fa9a740839949ee64a940eade0ede60658 735000 Nexora-Android.apk
+          5fb9bfb4570331c1f0c227db23857c8ff6d7e359 735000 Nexora-Android.apk
+          d160ef43de835793310cb0e26a24c53630ba73dd 735000 Nexora-Android.apk
+          33121d75bc083f7dfa5feaa43c2d90bb947c1547 735000 Nexora-Android.apk
+          233cdcfa61a229b29bf3cf713039dbfbd64fdafb 735000 Nexora-Android.apk
+          60824f946f67b4d67dd828ca7d898d80d6363c9c 639308 Nexora-Android.apk
+          PARTS
+          cd dist
+          sha256sum --check <<'CHECKS'
+          ca711a6cda291313c8806fbd8545dfd010f4baf66040efb275265c20df9213f6  Nexora-Android.apk
+          CHECKS
+          unzip -tq Nexora-Android.apk
