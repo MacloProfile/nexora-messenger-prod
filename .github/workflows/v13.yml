@@ -9,7 +9,7 @@ jobs:
   target:
     if: github.repository == 'MacloProfile/nexora-messenger-prod' && github.actor == 'MacloProfile'
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
       - name: Confirm public release target and unused tag
         env:
@@ -46,3 +46,108 @@ jobs:
           opus_1.4.orig.tar.gz c9b32b4253be5ae63d1ff16eea06b94b5f0f2951b7a02aceef58e3a3ce49c51f https://archive.ubuntu.com/ubuntu/pool/main/o/opus/opus_1.4.orig.tar.gz
           SOURCES
           cd ../..
+      - name: Assemble source archive and validate build scripts
+        run: |
+          set -euo pipefail
+          cat > media/README.txt <<'END_OF_FILE'
+          Sources of the external media programs distributed with Nexora v1.3
+          The archives in in/ contain FFmpeg, Opus, libvpx and SDL, including the
+          packaging files and patches for the library versions used in this build.
+          Use separate clean build directories for the two targets.
+          Before building, run (cd in && sha256sum --check SHA256SUMS).
+          The license texts are in the sources and the corresponding bin/LICENSE.
+          
+          Windows x64
+          Use Debian 12 amd64 with build-essential, gcc-mingw-w64-x86-64-posix,
+          g++-mingw-w64-x86-64-posix, binutils-mingw-w64-x86-64, nasm, yasm,
+          pkg-config, dpkg-dev, patch, xz-utils, make and perl.
+          Copy the contents of media/ into an empty writable /work in your build
+          environment. Run bash build.sh then bash ff2.sh from /work.
+          Copy /work/ffmpeg-9.1/{ffmpeg.exe,ffplay.exe} to the client bin/ directory.
+          
+          Linux x86_64
+          Use Ubuntu 24.04 with build-essential, nasm, pkg-config, xz-utils,
+          libpulse-dev, libopus-dev 1.4-1build1 and libvpx-dev 1.14.0-1ubuntu2.3.
+          If these exact versions are unavailable you can rebuild the libraries
+          from the provided source packages using dpkg-source -x and dpkg-buildpackage.
+          Run bash linux.sh from media/. Copy ffmpeg-9.1/ffmpeg to bin/ with mode 755.
+          
+          Changing tools, packages and paths can change the resulting binaries.
+          These recipes build the separate helper programs only.
+          END_OF_FILE
+          cat > media/linux.sh <<'END_OF_FILE'
+          #!/bin/bash
+          set -euo pipefail
+          cd "$(dirname "$0")"
+          (cd in && sha256sum --check SHA256SUMS)
+          test "$(dpkg-query -W -f='${Version}' libopus-dev)" = 1.4-1build1
+          test "$(dpkg-query -W -f='${Version}' libvpx-dev)" = 1.14.0-1ubuntu2.3
+          mkdir -p static
+          for name in opus vpx; do
+            ln -sf "/usr/lib/x86_64-linux-gnu/lib$name.a" "static/lib$name.a"
+          done
+          tar -xJf in/ffmpeg-9.1.tar.xz
+          cd ffmpeg-9.1
+          ./configure --disable-autodetect --disable-doc --disable-network --disable-debug \
+            --disable-ffprobe --disable-ffplay --enable-libopus --enable-libvpx \
+            --enable-libpulse --extra-libs=-lm --extra-ldflags="-L$PWD/../static"
+          make -j2 ffmpeg
+          END_OF_FILE
+          cat > media/build.sh <<'END_OF_FILE'
+          #!/bin/bash
+          set -eu
+          cd /work
+          export LC_ALL=C SOURCE_DATE_EPOCH=1767225600
+          p=/work/prefix
+          triplet=x86_64-w64-mingw32
+          mkdir -p "$p"
+          export PKG_CONFIG_LIBDIR="$p/lib/pkgconfig" PKG_CONFIG_PATH="$p/lib/pkgconfig"
+          export CFLAGS='-O2 -ffile-prefix-map=/work=/build'
+          export LDFLAGS='-static -Wl,--no-insert-timestamp'
+          if [ ! -f opus/configure ];then dpkg-source -x --no-check in/opus_*.dsc opus;fi
+          if [ ! -f libvpx/configure ];then dpkg-source -x --no-check in/libvpx_*.dsc libvpx;fi
+          if [ ! -f sdl/configure ];then dpkg-source -x --no-check in/libsdl2_*.dsc sdl;fi
+          if [ ! -f ffmpeg-9.1/configure ];then tar -xJf in/ffmpeg-9.1.tar.xz;fi
+          if [ ! -f "$p/lib/libopus.a" ]; then
+           (cd opus && ./configure --host=$triplet --prefix="$p" --disable-shared --enable-static --disable-doc --disable-extra-programs && make -j2 && make install) > opus.log 2>&1 || { tail -12 opus.log; exit 1; }
+          fi
+          if [ ! -f "$p/lib/libvpx.a" ];then
+           (cd libvpx && CROSS=$triplet- ./configure --target=x86_64-win64-gcc --prefix="$p" --enable-static --disable-shared --disable-examples --disable-tools --disable-unit-tests --disable-docs --disable-vp9 --enable-vp8 --enable-runtime-cpu-detect --as=nasm && make -j2 && make install) > vpx.log 2>&1 || { tail -12 vpx.log; exit 2; }
+          fi
+          if [ ! -f "$p/lib/libSDL2.a" ];then
+           (cd sdl && ./configure --host=$triplet --prefix="$p" --disable-shared --enable-static --disable-hidapi --disable-tests && make -j2 && make install) > sdl.log 2>&1 || { tail -12 sdl.log; exit 3; }
+          fi
+          echo DEPS_OK
+          END_OF_FILE
+          cat > media/ff2.sh <<'END_OF_FILE'
+          #!/bin/bash
+          set -eu
+          cd /work/ffmpeg-9.1
+          export LC_ALL=C SOURCE_DATE_EPOCH=1767225600
+          p=/work/prefix
+          export PKG_CONFIG_LIBDIR="$p/lib/pkgconfig" PKG_CONFIG_PATH="$p/lib/pkgconfig"
+          ./configure --enable-cross-compile --target-os=mingw32 --arch=x86_64 \
+           --cross-prefix=x86_64-w64-mingw32- --pkg-config=pkg-config --pkg-config-flags=--static \
+           --extra-cflags="-I$p/include -O2 -ffile-prefix-map=/work=/build" \
+           --extra-ldflags="-L$p/lib -static -Wl,--no-insert-timestamp" \
+           --extra-libs=-lssp --disable-autodetect --disable-network --disable-debug --disable-doc --disable-ffprobe \
+           --disable-shared --enable-static --disable-gpl --disable-nonfree --disable-everything \
+           --enable-ffmpeg --enable-ffplay --enable-libopus --enable-libvpx --enable-sdl2 \
+           --enable-indev=dshow,lavfi --enable-protocol=pipe \
+           --enable-demuxer=matroska,mov,ogg,mp3,wav,gif,flac,avi,pcm_s16le,rawvideo \
+           --enable-parser=aac,aac_latm,h264,hevc,vp8,vp9,opus,vorbis,flac,mpegaudio,mpeg4video,mjpeg,gif,mpegvideo \
+           --enable-decoder=libopus,opus,vorbis,aac,aac_latm,flac,mp3,mp3float,mp2,alac,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_u8,pcm_mulaw,pcm_alaw,rawvideo,wrapped_avframe,vp8,vp9,h264,hevc,mpeg4,mpeg2video,mjpeg,gif,webp,bmp \
+           --enable-encoder=libopus,libvpx_vp8,pcm_s16le,rawvideo,wrapped_avframe \
+           --enable-muxer=webm,rawvideo,pcm_s16le,null \
+           --enable-filter=sine,anullsrc,anull,aresample,aformat,atrim,asetpts,atempo,apad,volume,pan,amix,channelsplit,format,scale,crop,pad,fps,transpose,hflip,vflip,rotate,trim,setpts,realtime,geq,testsrc,testsrc2,color,null,setsar,split \
+           --enable-bsf=aac_adtstoasc,extract_extradata
+          make -j2 ffmpeg.exe ffplay.exe
+          for f in ffmpeg.exe ffplay.exe; do
+           x86_64-w64-mingw32-objdump -p "$f" | grep 'DLL Name'
+           sha256sum "$f"
+          done
+          END_OF_FILE
+          (cd media/in && sha256sum --check SHA256SUMS)
+          for recipe in media/*.sh; do bash -n "$recipe"; done
+          LC_ALL=C tar --sort=name --format=ustar --owner=0 --group=0 --numeric-owner --mtime=@1767225600 --mode='u=rwX,go=rX' -cf Nexora-Media-Sources.tar media
+          sha256sum Nexora-Media-Sources.tar
