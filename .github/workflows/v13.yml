@@ -21,4 +21,6 @@ jobs:
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = c687897bc3298b574f0f685c5a5d49ca133d6e41
           test -z "$(gh api "repos/$GH_REPO/git/matching-refs/tags/v1.3" --jq '.[] | select(.ref == "refs/tags/v1.3") | .ref')"
           test -z "$(gh api "repos/$GH_REPO/releases" --paginate --jq '.[] | select(.tag_name == "v1.3") | .tag_name')"
-          gh --version
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/git/blobs/c66e7f7221f2f5883d2860e3921f90805616f70f" > "$RUNNER_TEMP/part"
+          test "$(wc -c < "$RUNNER_TEMP/part")" -eq 735000
+          test "$(git hash-object "$RUNNER_TEMP/part")" = c66e7f7221f2f5883d2860e3921f90805616f70f
