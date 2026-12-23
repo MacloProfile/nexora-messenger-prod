@@ -165,35 +165,99 @@ jobs:
             test "$(git hash-object "$part")" = "$sha"
             cat "$part" >> "dist/$filename"
           done <<'PARTS'
-          c66e7f7221f2f5883d2860e3921f90805616f70f 735000 Nexora-Android.apk
-          104713dd89b514e49809751694d510e8c3a64b2d 735000 Nexora-Android.apk
-          30f8bbb6dc341608c62b772339a30a05654eb9c2 735000 Nexora-Android.apk
-          adb502b71f6eadde4fcd542cdc20ef9c9f671f7e 735000 Nexora-Android.apk
-          67aea1fd23e26ba034142698132a7edecf2b3f7e 735000 Nexora-Android.apk
-          5df9a6fa239c3c9a0c09f5c78a67593b1db34930 735000 Nexora-Android.apk
-          4b5187f2b6c61cbb0ab4fbe3337ecb522baa5e68 735000 Nexora-Android.apk
-          585dd8e1ab2c474d93993d7935f07670bb1b7336 735000 Nexora-Android.apk
-          fa79a5bd63fb3a7a53b647c4cf3d764e9204bf86 735000 Nexora-Android.apk
-          41797c95929b9f1bd75435233e4a0b42f4330538 735000 Nexora-Android.apk
-          477b4a785e0f2bf6fc20065e62a8abf6d112c056 735000 Nexora-Android.apk
-          8004cf3b4d0caae07ec1f697d9ff03105e8a2502 735000 Nexora-Android.apk
-          b2ca591a3dd73ee999bf6160486757eb42fc709d 735000 Nexora-Android.apk
-          65370ce3da167984504f198ce527d874a3a2c851 735000 Nexora-Android.apk
-          a9529ce541bd0e461b1d8b55c3c378e3f39af11b 735000 Nexora-Android.apk
-          c55147fb8c2ad4fc4397c4e633e54837761879e2 735000 Nexora-Android.apk
-          a9bf481ed48373cfeb6037f129be11f9527a8a9f 735000 Nexora-Android.apk
-          2e936d8d559cab628baa8742b39e90099b387401 735000 Nexora-Android.apk
-          0a7948449eb5bddd802d1e6255df8151b402e3cf 735000 Nexora-Android.apk
-          756f58dac218b2b328f91361600dca23a31aafff 735000 Nexora-Android.apk
-          007dd2fa9a740839949ee64a940eade0ede60658 735000 Nexora-Android.apk
-          5fb9bfb4570331c1f0c227db23857c8ff6d7e359 735000 Nexora-Android.apk
-          d160ef43de835793310cb0e26a24c53630ba73dd 735000 Nexora-Android.apk
-          33121d75bc083f7dfa5feaa43c2d90bb947c1547 735000 Nexora-Android.apk
-          233cdcfa61a229b29bf3cf713039dbfbd64fdafb 735000 Nexora-Android.apk
-          60824f946f67b4d67dd828ca7d898d80d6363c9c 639308 Nexora-Android.apk
+          e3c2cacca1ea1182bba57eb42a81de9f49cddb20 735000 Nexora-Linux-x86_64.zip
+          687407440f22410221f6575bd04d867fb35c3be6 735000 Nexora-Linux-x86_64.zip
+          65056b9a245c7b1838af5ba5df6e145ae352dff7 735000 Nexora-Linux-x86_64.zip
+          e1f0c27e4add8aeb2224ae6f376417abd9339716 735000 Nexora-Linux-x86_64.zip
+          07a616dff90f3e5c22d4f83fcc0dbf9c844c1dae 735000 Nexora-Linux-x86_64.zip
+          6abe9844ab085f244eb72e3b78a92f97dd4958ef 735000 Nexora-Linux-x86_64.zip
+          171d7f50475cacc968b0932b64606ac3d0df699a 735000 Nexora-Linux-x86_64.zip
+          52c93056425481bae2f28d8085ff113d7cf220d5 735000 Nexora-Linux-x86_64.zip
+          c1f0109aea15d9bd5838daee2a8dc516863d5355 735000 Nexora-Linux-x86_64.zip
+          39f7aad519d7508fe532504002f93fa37541e6ed 735000 Nexora-Linux-x86_64.zip
+          4ea452302ea9515ce873b4d48cd16609c2049182 735000 Nexora-Linux-x86_64.zip
+          2e1f73d4dd1d8df975df9f41856c7281ba5d7df0 735000 Nexora-Linux-x86_64.zip
+          a6c290bcb8e16af81f965000f1b3047f896afb51 735000 Nexora-Linux-x86_64.zip
+          7ae7d3a4213b30e2c36a45801d13a1a1f925a590 735000 Nexora-Linux-x86_64.zip
+          23f618e36114271dbf2ae73b0729ea4fcb7c152d 735000 Nexora-Linux-x86_64.zip
+          0d36eaa36d6517704876870c1b2cc725430884b5 735000 Nexora-Linux-x86_64.zip
+          c2650df3e94fe0bc8f1dab581bd8b9d4b2b03436 735000 Nexora-Linux-x86_64.zip
+          8db9b569ede5317e2d4610d292351bcea29d258a 735000 Nexora-Linux-x86_64.zip
+          30c891c7ea205ddc3526fa0483ff56be8134138e 735000 Nexora-Linux-x86_64.zip
+          312f93149527359711e993d5c5a89f4c397ffd01 735000 Nexora-Linux-x86_64.zip
+          54b30023c8baa3366d88396916989e67de5765de 735000 Nexora-Linux-x86_64.zip
+          c4040f3d9c9c83f7d64562837c2f27e35551addd 735000 Nexora-Linux-x86_64.zip
+          356f9e78c9875025ff2aad848f5981daca27266f 735000 Nexora-Linux-x86_64.zip
+          d679a5e97119b26e64c1e877e686552a0dee0ad5 735000 Nexora-Linux-x86_64.zip
+          fc6ce7b7492b801945d77d3a6598d247aee77f05 735000 Nexora-Linux-x86_64.zip
+          22814bf062760c2cfe379b20ab5d8b2686a08da8 735000 Nexora-Linux-x86_64.zip
+          a82b411f27d1e019d6670a25d426eb8235df05f7 735000 Nexora-Linux-x86_64.zip
+          17d1b6119b8adc67a1d3e13c1feffd07088551e3 735000 Nexora-Linux-x86_64.zip
+          b83b2a6cb969328b4a3c44d36e773510f273e40d 735000 Nexora-Linux-x86_64.zip
+          f06e04a50e0e58bc09847e8583982e45e1e5cb19 735000 Nexora-Linux-x86_64.zip
+          8c454a55f84e440dcb3878f64377f87e2184923b 735000 Nexora-Linux-x86_64.zip
+          22f2085a56ac2c97eb0741aa807fb292112115d7 735000 Nexora-Linux-x86_64.zip
+          e45d498bc547406dcc5ad043f2be334dc6f3941d 735000 Nexora-Linux-x86_64.zip
+          65faf2b974ce611f831c5dbed2aebdc6fc2a1be4 735000 Nexora-Linux-x86_64.zip
+          e9c0b21c3695857d574191c31e042f8e73132f87 735000 Nexora-Linux-x86_64.zip
+          7efc1e5c5811bb24fbd2da3579e9dde48142d969 735000 Nexora-Linux-x86_64.zip
+          f9b6b520380ee8a25258df6c05f3ec32ff673cdf 735000 Nexora-Linux-x86_64.zip
+          b4aa71aa6878e5cb418014a6b12c528d3ce4f5ed 735000 Nexora-Linux-x86_64.zip
+          79655c3b1bb726c9f45c7624cc9332aeb9d94242 735000 Nexora-Linux-x86_64.zip
+          fd734823c444fb670632c205dddc6708cb864444 735000 Nexora-Linux-x86_64.zip
+          1d38074fab5e43c053d47f629aaf55feda03590c 735000 Nexora-Linux-x86_64.zip
+          fc01e9902ff873b578d05d0d7a6b4341907fa050 735000 Nexora-Linux-x86_64.zip
+          2e8c9aa4a7e7bed59a66dd333e46d2d205ec8ad0 735000 Nexora-Linux-x86_64.zip
+          0ebcffbd142ec1a2e3796e42b05a25be9a2c46eb 735000 Nexora-Linux-x86_64.zip
+          ed5b2c60d35232974eec22c7b830b1ae1e078b6c 735000 Nexora-Linux-x86_64.zip
+          771e411673d753e75081b4a58c10846bf2c31e53 735000 Nexora-Linux-x86_64.zip
+          9ae0056acde068c4699465de6be15ef7f641dde6 735000 Nexora-Linux-x86_64.zip
+          3b090663fa872b13193b41847392c5287eea7b97 735000 Nexora-Linux-x86_64.zip
+          e3a2f4454de105cefb98bd4bafca958878068d7b 735000 Nexora-Linux-x86_64.zip
+          ad9e86403d77107442ff260ebfa95ea43e2d452b 735000 Nexora-Linux-x86_64.zip
+          d53c96d99e4102684465f96a3ca03419f3b7b20c 735000 Nexora-Linux-x86_64.zip
+          13d42781be68e034c318cd7d92eb9116a9f629fe 735000 Nexora-Linux-x86_64.zip
+          343f7455f0ce2b4f07d78e8a049ab5ec6a1a0a33 671789 Nexora-Linux-x86_64.zip
+          1f7196a289fd41dbcc68df359b354d8faa271551 228 Nexora-Linux-x86_64.zip.asc
+          23294acdf20e25d6e02ff43b1a8b8cafc4170aa2 396 Nexora-Release.asc
           PARTS
           cd dist
           sha256sum --check <<'CHECKS'
-          ca711a6cda291313c8806fbd8545dfd010f4baf66040efb275265c20df9213f6  Nexora-Android.apk
+          35536c8e2d4db0de015790cf3584dc802b7fa8c0705dd7a3a42117b11ecd065e  Nexora-Linux-x86_64.zip
+          27495b513c055b06f4da96cc2ebb9ef0d373d404bf9e624855a070a093ad12f1  Nexora-Linux-x86_64.zip.asc
+          e3eef882dd5413abb188937b7f99a8f63d1ae3600970a9e9f37b52cb02e2dd55  Nexora-Release.asc
           CHECKS
-          unzip -tq Nexora-Android.apk
+      - name: Exercise packaged audio and video on synthetic inputs
+        run: |
+          set -euo pipefail
+          echo '0c03558cbc2c3c83dc69107b656ede609fcaf5125773b55829d189a51ec84686  Nexora-Media-Sources.tar' | sha256sum --check
+          cd dist
+          gpg --batch --dearmor --output "$RUNNER_TEMP/verify.gpg" Nexora-Release.asc
+          gpgv --keyring "$RUNNER_TEMP/verify.gpg" Nexora-Linux-x86_64.zip.asc Nexora-Linux-x86_64.zip
+          unzip -tq Nexora-Linux-x86_64.zip
+          exe="$RUNNER_TEMP/media-linux"
+          unzip -p Nexora-Linux-x86_64.zip nexora-linux-x86_64/bin/ffmpeg > "$exe"
+          chmod 700 "$exe"
+          player() {
+            timeout 20s env -i HOME="$RUNNER_TEMP" PATH= "$exe" -hide_banner -loglevel error "$@"
+          }
+          player -f lavfi -i 'sine=frequency=440:duration=1' -c:a libopus -b:a 48k -f webm pipe:1 > tone.webm
+          for turn in 1 2; do
+            player -protocol_whitelist pipe -format_whitelist matroska,webm -i pipe:0 -ar 16000 -ac 1 -f s16le pipe:1 < tone.webm > tone.pcm
+            test "$(wc -c < tone.pcm)" -ge 31000
+            test "$(wc -c < tone.pcm)" -le 33000
+            ! cmp -n 31000 tone.pcm /dev/zero
+          done
+          player -f lavfi -i testsrc2=size=480x360:rate=24:duration=1 -an -vf fps=6,scale=320:240 -q:v 9 -f mjpeg pipe:1 > call.mjpg
+          player -f lavfi -i testsrc2=size=480x360:rate=24:duration=1 -vf "fps=24,crop='min(iw,ih)':'min(iw,ih)',scale=384:384,format=yuv420p" -c:v libvpx -deadline realtime -b:v 520k -cluster_time_limit 250 -flush_packets 1 -f webm pipe:1 > clip.webm
+          player -protocol_whitelist pipe -format_whitelist matroska,webm -i pipe:0 -an -vf "fps=20,crop='min(iw,ih)':'min(iw,ih)',scale=320:320" -pix_fmt rgba -f rawvideo pipe:1 < clip.webm > clip.rgba
+          python3 - <<'PY'
+          from pathlib import Path
+          assert any(Path('tone.pcm').read_bytes())
+          frames=Path('call.mjpg').read_bytes()
+          assert frames.count(bytes.fromhex("ffd8"))==frames.count(bytes.fromhex("ffd9"))==6
+          clip=Path('clip.rgba').read_bytes()
+          size=320*320*4
+          assert 19<=len(clip)//size<=21 and len(clip)%size==0 and clip[:size]!=clip[-size:]
+          print("Verified Opus, MJPEG and VP8 from the signed Linux bundle")
+          PY
